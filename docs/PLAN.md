@@ -261,20 +261,22 @@ Growth has not been shown to help yet. This is what was actually run.
 - **Run 2** (same prototype, after fixes). Stopped before any trial began.
 - **Run 3** (Rust, small model, 27 rounds). The trial started while the model was still improving. Its gain stayed slightly negative. The learning rate then sank to its floor and most rounds were refused.
 - **Run 4** (C++, 0.77M-parameter model, 40 rounds). With the fixes from run 3: trial tokens route as if the new expert were on, its router row starts as a copy, the plateau window is 6 rounds, and the learning rate can rise again.
-  - Loss fell from 8.34 to 2.42 in 18 rounds, then flattened.
-  - Growth started by itself at round 20, at a real plateau.
-  - The trial expert was trained for 16 rounds. Its measured gain stayed between −0.0021 and −0.0007. It was removed.
+  - Loss fell from 8.34 to 2.42 in 18 rounds, then stalled.
+  - Growth started by itself at round 20, after only two refused rounds. Rounds 16 and 17 had still improved the loss by about 0.01 each, and the learning rate was still swinging between 1/8 and 1/32. So this was a stall, not a proven plateau: the trigger is still too eager.
+  - All trial rounds but one were refused, so the trial ran inside the stall.
+  - The trial expert was trained for 16 rounds. Its measured gain stayed between −0.0027 and −0.0003. It was removed.
 
 What these runs established:
 
 - The trigger, the trial, the audit of trial rounds, the test and the removal all work.
-- Run 4 is the first fair trial. A copy of an existing expert, trained on a quarter of the tokens, did not help a model this small at its plateau.
+- A trained trial expert gets a full test, and is removed when it does not help.
 
-Still owed before V0 is done: an accepted expert. Next things to try: a larger model with more data per round, a trial expert that starts from a different expert than the busiest, and a share of trial tokens above 25%.
+Run 4 is inconclusive: the trial ran during a stall that the learning rate had not settled. Still owed before V0 is done: an accepted expert. Next things to try: a plateau test that waits until the learning rate has settled, a larger model with more data per round, and a share of trial tokens above 25%.
 
 ## 19. Known issues
 
-- **Stalled rounds.** In run 4, 16 of the last 20 rounds were refused. Refused rounds pay nothing, so honest miners earn nothing while the model is at a plateau. The learning rate moved between 1/8 and 1/64 without settling.
+- **Stalled rounds.** In run 4, 16 of the last 20 rounds were refused, and the learning rate moved between 1/8 and 1/64 without settling. A refused round pays nothing at the time. Its pool carries over and is paid in one lump at the next merge (750 coins at round 32), to whoever did that round's work.
+- **Growth trigger.** It fired after two refused rounds while the learning rate was still moving. It should wait until the learning rate has settled.
 - V0 has one validator, on the same computer. Everything it signs is trusted.
 - A reply receipt proves who signed a reply and which model they name, not that the model produced it.
 - The MetaMask link is stored on this computer only. It is not on any chain.
