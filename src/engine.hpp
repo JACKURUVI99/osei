@@ -40,6 +40,7 @@ struct ModelConfig {
 
     static ModelConfig full() { return {}; }     // the V0 model: a 50M core plus 4 experts of 10M
     static ModelConfig small();                  // a quick model for short demos on a GPU
+    static ModelConfig micro();                  // so small that it fills up fast: for growth experiments
     static ModelConfig tiny();                   // a toy model for tests on a CPU
     static std::optional<ModelConfig> preset(const std::string& name);
     bool is_moe(int64_t layer) const;
@@ -205,7 +206,7 @@ struct Params {
     size_t max_experts = 8;
     u64 trial_rounds = 4;           // a trial expert is first tested after this many rounds
     u64 trial_share_milli = 250;
-    size_t plateau_window = 3;
+    size_t plateau_window = 6;
     u64 plateau_gain_milli = 10;
     uint32_t max_lr_shift = 6;      // the learning rate can be halved at most this many times
     u64 trial_cooldown = 8;         // after a trial expert is removed, wait this many rounds

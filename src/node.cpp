@@ -506,6 +506,7 @@ std::optional<RoundResult> Node::run_round(const Cheat& cheat) {
     }
 
     bool merged = false;
+    bool too_big = good.empty();     // set when the step made things worse, not just too little better
     double new_loss = mean(base_gate);
     if (!good.empty()) {
         std::vector<std::string> names;
@@ -549,6 +550,7 @@ std::optional<RoundResult> Node::run_round(const Cheat& cheat) {
                 save_outer(new_mom);
                 break;
             }
+            too_big = worse || mean(cand_gate) >= mean(base_gate);
             set_weights(model, restore);
         }
         if (!merged) save_outer({});      // a refused step means the old momentum points the wrong way
@@ -600,8 +602,10 @@ std::optional<RoundResult> Node::run_round(const Cheat& cheat) {
             net->merged_streak = 0;
         }
     } else {
-        // Nothing helped at this learning rate, so the next rounds take smaller steps.
-        net->lr_shift = std::min(net->lr_shift + 1, pr.max_lr_shift);
+        // Refused. If the step made things worse it was too big: halve the learning rate.
+        // If it helped, but by too little to be sure, it was too small: double it back.
+        if (too_big) net->lr_shift = std::min(net->lr_shift + 1, pr.max_lr_shift);
+        else if (net->lr_shift > 0) net->lr_shift -= 1;
         net->merged_streak = 0;
     }
     net->round += 1;
@@ -652,7 +656,8 @@ std::vector<double> Node::load_of(const Model& model, const Corpus& data, size_t
     return std::vector<double>(load.data_ptr<double>(), load.data_ptr<double>() + load.numel());
 }
 
-// Grow only when progress has stalled for a reason that smaller steps cannot fix.
+// Grow only when progress has stalled over a window long enough for the learning rate to have
+// been tried both smaller and larger, and no expert is idle.
 bool Node::want_growth(const Model& model, const Corpus& data) const {
     const Net& n = the_net();
     const Params& pr = n.params;
@@ -662,7 +667,6 @@ bool Node::want_growth(const Model& model, const Corpus& data) const {
     if (n.trial || n.round < n.next_trial_round || total >= pr.max_experts || model.sizes()[0] >= model.cfg.max_group_size || h.size() <= w) return false;
     double before = h[h.size() - 1 - w];
     bool plateau = before - h.back() < double(pr.plateau_gain_milli) / 1000.0 * before;
-    bool lr_settled = n.last_merged || n.lr_shift >= pr.max_lr_shift;
     std::vector<double> load = load_of(model, data, 0);
     double least = INFINITY;
     size_t on = 0;
@@ -672,7 +676,7 @@ bool Node::want_growth(const Model& model, const Corpus& data) const {
         on += 1;
     }
     bool busy = least >= 0.5 / double(on);     // no expert is idle, so there is no spare room to use first
-    return plateau && lr_settled && busy;
+    return plateau && busy;
 }
 
 void Node::structure_changed(const Model& model, const std::string& why, const json& extra) {

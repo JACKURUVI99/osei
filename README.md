@@ -4,7 +4,7 @@
 
 An AI model that anyone can help train, that grows over time, and that pays people for useful GPU work.
 
-> **Status: V0 in progress.** The model, mining loop, audits, rewards and miner page work on one computer and are tested. Two things are still open: no new expert has passed the acceptance test yet, and the network between computers is not built.
+> **Status: V0 in progress.** The model, mining, audits, rewards, chat and agent work on one computer and are tested. Two things are still open: growth has not yet been shown to help, and the network between computers is not built.
 
 ![How OSEI works](assets/overview.svg)
 
@@ -38,51 +38,82 @@ Mining here means training. There is no wasted hashing.
 4. **Merge.** Your update joins the model if it passes the tests.
 5. **Reward.** You get test coins.
 
-## One button
+## The app
 
 GitHub holds only the source code. Training never goes through GitHub.
 
-You install the miner, press **Start mining**, and it does the rest by itself.
+You start the app and open one page. It has a **Start mining** button, your wallet, and a chat with the model.
 
-![The miner page](assets/miner.png)
+![The OSEI page](assets/app.png)
 
-When you press the button, the miner trains on your GPU, signs its result, gets audited, and shows the test coins it earned.
+- **Mine.** Press the button. The miner trains on your GPU, signs its result, gets audited, and shows the test coins it earned. Press **Stop** at any time. Your progress is saved.
+- **Chat.** Write the start of a text and the model continues it. Words appear as they are produced. You can chat while mining.
+- **Signed replies.** Every reply comes with a receipt: which model wrote it, with which settings, signed by your wallet key. Anyone can check a receipt.
 
-Press **Stop** at any time. Your progress is saved.
+Today everything runs on your own computer, and the page only answers to your own browser. Reaching other miners over the internet comes in V1.
 
-Today the miner runs on one computer. Finding other miners over the internet comes in V1.
+The model is small and trained on short stories. It continues text. It does not answer questions yet.
+
+## The agent
+
+One prompt in the terminal, for chatting and for running your node.
+
+```
+$ osei agent
+osei> /mine 2; /verify
+  round 0: loss 8.3257 -> 4.2418  merged  paid 50.0000 coins
+  round 1: loss 4.2418 -> 3.8301  merged  paid 50.0000 coins
+  Ledger and model are consistent.
+osei> how many coins do I have
+Run /wallet? [y/N] y
+  coins   50.0000 (test coins, no money value)
+osei> Once upon a time
+ there was a little boy named Tim. He had a favorite toy boat...
+```
+
+- A line that starts with `/` is a command. A short prefix is enough: `/ver` runs `/verify`.
+- A plain line goes to the model, unless it clearly names a command. Then the agent asks before running it.
+- Steps can be chained with `;`. Notes can be saved and found again with `/remember` and `/recall`.
+
+The model does not choose the commands. It is far too small for that. Commands are matched by name and by word search.
 
 ## Try it
 
-OSEI is written in Rust. For GPU maths it uses libtorch, the engine behind PyTorch.
+OSEI is written in C++. For GPU maths it uses libtorch, the engine behind PyTorch.
 
 You need:
 
 - Linux on x86-64
-- Rust (stable)
+- A C++17 compiler, CMake and Ninja
+- OpenSSL 3.5 or newer (for the post-quantum signatures)
+- The nlohmann-json headers
 - PyTorch 2.6 installed with pip, which brings libtorch with it. A GPU is optional.
 
 ```
-cargo build --release
-./target/release/osei init      # downloads a small text sample and sets up a local network
-./target/release/osei app       # opens the miner page at http://127.0.0.1:8757
+make build
+./build/osei init      # downloads a small text sample and sets up a local network
+./build/osei app       # opens the page at http://127.0.0.1:8757
 ```
 
 Other commands:
 
 ```
-./target/release/osei mine --rounds 5   # mine from the terminal
-./target/release/osei verify            # replay the ledger and check the model
-./target/release/osei bench             # measure speed of the full model
-cargo test --release                    # run all 37 tests
+./build/osei mine --rounds 5              # mine from the terminal
+./build/osei chat "Once upon a time"      # one reply in the terminal
+./build/osei agent                        # chat and run the node from one prompt
+./build/osei verify                       # replay the ledger and check the model
+./build/osei bench                        # measure speed of the full model
+make check                                # run all tests
 ```
 
 ## Measured on an RTX 3050 laptop (6 GB)
 
 - Full model: 90.26M parameters
-- Speed: about 8,100 tokens per second
+- Training speed: about 8,800 tokens per second
 - Peak GPU memory: about 4.0 GB
 - Same training run twice gives the same hash, bit for bit (100 steps, full model)
+- Chat with the small demo model (5M parameters): about 200 tokens per second, first word at once
+- Tokenizer: learns a 4,096-token vocabulary from 20 MB of text in about 1 second
 
 ## Why cheating does not pay
 
@@ -117,7 +148,7 @@ With a re-check on every round, honest work wins even with no stake at all.
 
 ## Honest limits
 
-- This will not match GPT or Claude on one laptop. A model that size needs about 11,000 years of training on one such GPU. Only a large network can do that.
+- This will not match GPT or Claude on one laptop. A model that size needs about 10,000 years of training on one such GPU. Only a large network can do that.
 - Open training of large models already exists (Templar, Covenant). What is new here is the growing model and the nonstop learning.
 - Nobody has shown that a small core with thousands of experts can match one big model. That is the question this project tests.
 - Growth has not had a fair test yet. The steps all work: add an expert, train it, test it, keep or remove it. But no expert has been accepted so far, and no run has reached a natural plateau with a trained trial expert. See the [plan](docs/PLAN.md), sections 18 and 19.

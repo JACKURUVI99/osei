@@ -136,6 +136,13 @@ ModelConfig ModelConfig::small() {
     return c;
 }
 
+ModelConfig ModelConfig::micro() {
+    ModelConfig c;
+    c.vocab = 4096, c.d = 96, c.layers = 4, c.heads = 4, c.dense_hidden = 192, c.expert_hidden = 96;
+    c.moe_layers = {1, 3}, c.ctx = 128;
+    return c;
+}
+
 ModelConfig ModelConfig::tiny() {
     ModelConfig c;
     c.vocab = 512, c.d = 64, c.layers = 4, c.heads = 4, c.dense_hidden = 128, c.expert_hidden = 64;
@@ -146,6 +153,7 @@ ModelConfig ModelConfig::tiny() {
 std::optional<ModelConfig> ModelConfig::preset(const std::string& name) {
     if (name == "full") return full();
     if (name == "small") return small();
+    if (name == "micro") return micro();
     if (name == "tiny") return tiny();
     return std::nullopt;
 }
@@ -322,16 +330,16 @@ Tensor Model::experts(const Tensor& xf, const std::string& g, size_t gid, double
     auto [val, idx] = masked.topk(k, -1, true, true);
     auto t_it = std::find(trial.begin(), trial.end(), true);
     if (trial_share > 0.0 && t_it != trial.end()) {
-        // A trial expert takes the last slot for a share of tokens.
-        int64_t t = t_it - trial.begin();
+        // For a share of tokens the trial expert competes like any other expert. Those tokens
+        // train the model exactly as it will be if the expert is accepted; the rest train it as it is.
+        mask[size_t(t_it - trial.begin())] = 0.0f;
+        auto [val_with, idx_with] = (logits + tensor_f32(mask).to(device)).topk(k, -1, true, true);
         Rng rng(seed);
         std::vector<uint8_t> picks(size_t(xf.size(0)));
         for (auto& x : picks) x = rng.unit() < trial_share;
-        Tensor pick = torch::tensor(picks).to(torch::kBool).to(device);
-        Tensor last_i = idx.select(1, k - 1).masked_fill(pick, t);
-        Tensor last_v = torch::where(pick, logits.select(1, t), val.select(1, k - 1));
-        idx = torch::cat({idx.narrow(1, 0, k - 1), last_i.unsqueeze(1)}, 1);
-        val = torch::cat({val.narrow(1, 0, k - 1), last_v.unsqueeze(1)}, 1);
+        Tensor pick = torch::tensor(picks).to(torch::kBool).to(device).unsqueeze(1);
+        idx = torch::where(pick, idx_with, idx);
+        val = torch::where(pick, val_with, val);
     }
     Tensor gates = torch::softmax(val, -1, F);
     Tensor xh = h(xf);
@@ -470,8 +478,8 @@ std::vector<std::string> Model::moe_groups(size_t gid) const {
 }
 
 // Add one trial expert to a group. The model's answers do not change.
-// It starts as a noisy copy of expert `src` with a neutral router score. It is
-// switched off for normal use and only sees a share of tokens in training.
+// It starts as a slightly changed copy of expert `src`, router score included, so it first
+// shares that expert's tokens and can then drift apart. It is switched off for normal use.
 size_t Model::add_expert(size_t gid, size_t src, u64 seed) {
     if (sizes().at(gid) >= cfg.max_group_size) fail("group is full");
     Rng rng(seed);
@@ -480,12 +488,8 @@ size_t Model::add_expert(size_t gid, size_t src, u64 seed) {
             std::string name = g + "." + part;
             Tensor old = p(name).detach();
             Tensor row = old.narrow(0, int64_t(src), 1).clone();
-            if (std::string(part) == "router") {
-                row = torch::zeros_like(row);
-            } else {
-                float sd = std::max(float(row.std().item<double>()), 1e-3f) * 0.01f;
-                row = row + torch::tensor(rng.normal(size_t(row.numel()), sd)).reshape(row.sizes()).to(device);
-            }
+            float sd = std::max(float(row.std().item<double>()), 1e-3f) * 0.01f;
+            row = row + torch::tensor(rng.normal(size_t(row.numel()), sd)).reshape(row.sizes()).to(device);
             params[name] = torch::cat({old, row}, 0).set_requires_grad(true);
         }
     }

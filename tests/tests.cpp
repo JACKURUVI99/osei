@@ -648,9 +648,9 @@ TEST(only_one_miner_per_folder) {
 TEST(rejected_trial_is_not_retried_straight_away) {
     Node n = node();
     Model model = n.load_model();
-    n.net->history = std::vector<double>(6, 2.0);
+    n.net->history = std::vector<double>(9, 2.0);
     n.net->last_merged = true;
-    n.net->round = 6;
+    n.net->round = 9;
     bool ready = n.want_growth(model, n.corpus());
     n.net->next_trial_round = 14;
     EXPECT(!n.want_growth(model, n.corpus()));
@@ -781,16 +781,31 @@ TEST(bad_merge_is_rolled_back_and_pool_carries_over) {
     EXPECT(sum == 100 * UNIT);
 }
 
-TEST(growth_waits_while_the_learning_rate_is_still_falling) {
+TEST(growth_waits_for_a_real_plateau) {
     Node n = node();
     Model model = n.load_model();
-    n.net->history = {2.0, 2.0, 2.0, 2.0, 2.0};         // a flat stretch
-    n.net->last_merged = false;
-    n.net->lr_shift = 1;
-    EXPECT(!n.want_growth(model, n.corpus()));           // smaller steps have not been tried yet
-    n.net->history = {3.0, 2.5, 2.0, 1.5, 1.0};
-    n.net->lr_shift = 6;
-    EXPECT(!n.want_growth(model, n.corpus()));           // still improving fast: no growth
+    n.net->history = {2.0, 2.0, 2.0};                            // flat, but too short to judge
+    EXPECT(!n.want_growth(model, n.corpus()));
+    n.net->history = {3.0, 2.8, 2.6, 2.4, 2.2, 2.0, 1.8, 1.6};    // still improving: no growth
+    EXPECT(!n.want_growth(model, n.corpus()));
+    n.net->history = std::vector<double>(8, 2.0);                 // flat for the whole window
+    n.net->params.max_experts = 4;                                // but the model is at its size limit
+    EXPECT(!n.want_growth(model, n.corpus()));
+}
+
+TEST(learning_rate_goes_down_after_a_harmful_step_and_up_after_a_timid_one) {
+    Node n = node();
+    n.net->params.tolerance_micro = -10'000'000;        // every step counts as harmful
+    n.net->lr_shift = 2;
+    EXPECT(!n.run_round()->merged);
+    EXPECT(n.net->lr_shift == 3);
+    // A step so small that its gain cannot be told from noise is refused too, but for the other reason.
+    Node m = node();
+    m.net->params.lr_micro = 1;
+    m.net->lr_shift = 2;
+    RoundResult res = *m.run_round();
+    if (!res.merged) EXPECT(m.net->lr_shift == 1 || m.net->lr_shift == 3);
+    else EXPECT(m.net->lr_shift == 2);
 }
 
 TEST(corpus_batches_are_repeatable_and_held_back_data_is_separate) {

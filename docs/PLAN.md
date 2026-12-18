@@ -56,24 +56,24 @@ total = 50.1M + N x 10.04M + router
 ## 5. Training time on one laptop
 
 - Cost: 4.2e8 operations per token. **(D)**
-- Speed: about 8,100 tokens per second. **(M)**
+- Speed: about 8,800 tokens per second. **(M)**
 - Data needed: 1.8B tokens (20 per parameter). **(A)**
-- Time: about 2.6 days. **(D)**
+- Time: about 2.4 days. **(D)**
 - One GPU cannot run workers in parallel. Local workers take turns and only prove the protocol.
 - Training saves its state every few minutes so it can resume.
 
 ## 6. Cost of a frontier model
 
 - 100B parameters and 2 trillion tokens need 1.2e24 operations. **(D)**
-- At the measured speed that is about 11,200 years on one RTX 3050. **(D, M)**
-- 100,000 such GPUs would need about 41 days at perfect efficiency. **(D)**
+- At the measured speed that is about 10,300 years on one RTX 3050. **(D, M)**
+- 100,000 such GPUs would need about 38 days at perfect efficiency. **(D)**
 
 ## 7. Bandwidth
 
 - A worker uploads only what it trained: 70 to 90 MB per round. **(D)**
 - Workers sync once every 500 steps.
 - This is 2,000 times less data than syncing every step. **(D)**
-- On a 10 Mbps link **(A)** an upload takes 56 seconds. A round of 500 steps takes about 253 seconds at the measured speed **(D)**, so that is 22% extra unless the upload overlaps with training.
+- On a 10 Mbps link **(A)** an upload takes 56 seconds. A round of 500 steps takes about 233 seconds at the measured speed **(D)**, so that is 24% extra unless the upload overlaps with training.
 - Updates are stored as int8, 4 times smaller than full precision. **(M)**
 
 ## 8. Audits and stake
@@ -142,10 +142,13 @@ Supply: the reward halves on a fixed schedule, so total supply has a hard cap. *
 
 ## 11. Growth and forgetting
 
-- A new expert starts as a copy of the busiest one, with a neutral router score, and is switched off. The model's output is exactly the same before and after it is added. **(M)**
-- During a trial it handles a share of tokens in training only. It keeps learning even when the normal update is refused, because training a switched-off expert cannot change the model's answers.
-- Then it is tested, and kept or removed.
-- When a round improves nothing, the next rounds use half the learning rate. Growth waits until smaller steps have been tried, so a learning-rate stall is not mistaken for a full model.
+- A new expert starts as a slightly changed copy of the busiest one and is switched off. The model's output is exactly the same before and after it is added. **(M)**
+- During a trial, a quarter of the training tokens use the model as it would be with the new expert switched on. The rest use the model as it is. So the trial trains exactly what the test will measure.
+- The new expert's own weights use the full learning rate, even when the rest of the model has slowed down.
+- It keeps learning even when the normal update is refused, because training a switched-off expert cannot change the model's answers.
+- From round 4 of the trial it is tested every round: the same model with and without it, on held-back text. It is kept the first time it helps, and removed after 16 rounds if it never does.
+- Each of these tests uses a stricter bar (1 in 20,000), so the chance of ever keeping a useless expert stays below 1 in 1,000. **(D)**
+- When an update is refused because it made things worse, the next rounds use half the learning rate. When it is refused because it helped too little to be sure, the learning rate doubles back.
 - An update is accepted only if it improves held-out loss with 99.9% confidence.
 - An update is rolled back if any saved test set gets worse. In V0 the saved test sets come from the same text as the training data, so forgetting after a change of data is not tested yet.
 - A new expert is added when loss stops improving, the router is saturated, and the budget allows it.
@@ -168,14 +171,28 @@ Supply: the reward halves on a fixed schedule, so total supply has a hard cap. *
 - **Supply chain:** pinned dependencies and safe weight files only.
 - **Internet data:** handled in a sandbox. It can never change weights, the ledger or keys directly.
 
-## 14. The miner app
+## 14. The app, the chat and the agent
 
 - GitHub holds only source code and releases. Model weights, training data and rewards never pass through it.
-- The miner is one program with one button: **Start mining**.
-- It finds peers, downloads the core and one expert group, trains, signs, uploads, and shows earnings.
-- Weights move between miners directly and are checked by their hash.
+- The app is one program and one page: a **Start mining** button, the wallet, and a chat.
 - **Stop** saves state so mining can resume.
-- In V0 the button runs the whole loop on one laptop. The peer-to-peer network arrives in V1.
+- The page listens on this computer only. It refuses requests that do not come from its own page.
+- In V0 the button runs the whole loop on one laptop. Finding peers and moving weights between miners arrives in V1.
+
+Chat:
+
+- A reply is produced one token at a time. Keys and values of earlier tokens are stored, so each new token costs one position of work, not the whole text again.
+- Text is sent to the page as it is produced. The model is loaded once and stays in memory.
+- The same prompt with the same settings and seed always gives the same reply, so replies are cached.
+- Every reply has a receipt: model hash, hash of the prompt, hash of the reply, settings and seed, signed with the wallet key (Ed25519 + ML-DSA-65). `osei receipt FILE` checks one.
+- A receipt proves who signed a reply and which model they name. It does not yet prove the model really produced it. That needs a re-run by someone else, which is planned for V4.
+
+Agent (`osei agent`):
+
+- One prompt for chatting and for running the node: mine, verify, wallet, status, notes.
+- Commands are found by exact name, by unique prefix (a prefix tree), or by word search over their descriptions (BM25 over an inverted index).
+- A command found by word search is never run without asking first.
+- The model does not choose commands. It is far too small for that.
 
 ## 15. Phases
 
@@ -208,27 +225,33 @@ Self-directed research by the model starts as a sandboxed test in V3. It can sug
 
 ## 17. What V0 does today
 
-All code is Rust. GPU maths runs on libtorch through the `tch` crate.
-A pure-Rust framework (candle) was tested first: it was bit-exact, but the full model did not fit in 6 GB and it was about 4 times slower.
+All code is C++17. GPU maths runs on libtorch. Signatures and hashing use OpenSSL 3.5.
 
-Built and tested (37 tests, `cargo test --release`):
+The engine was first written in Python, then in Rust, then in C++. Each version was checked against the one before:
 
-- the tokenizer and the model, from scratch
+- The C++ and Rust versions give the same training hash, bit for bit, on the CPU and on the GPU.
+- Each can verify, and continue, a network folder made by the other.
+- Hashes, Merkle proofs, payout splits and an ML-DSA-65 signature made by Python all match.
+
+Built and tested (`make check`):
+
+- the tokenizer (byte-level BPE) and the model, from scratch
 - repeatable training with checkpoints and resume
 - signed commitments, random audits and penalties
 - merging updates, with rollback when tests get worse
 - trial experts: add, train, test, keep or remove
 - the ledger and exact payouts, in whole numbers only
-- the miner page with Start and Stop
-
-Checked against a second implementation: hashes, Merkle proofs, payout splits and an ML-DSA-65 signature made by OpenSSL all match.
+- the page with Start, Stop and a streamed chat
+- signed reply receipts
+- the agent command line
 
 Not built yet:
 
 - the network between machines (V1). Today all workers run on one computer and take turns.
 - the same bits across different GPU models (V2)
 - growth by whole groups inside the miner. The model supports it and it is tested, but the miner only grows expert by expert so far.
-- outside data sources, inference serving, the real blockchain (V3 to V5)
+- chat over the network. Today the chat runs on your own computer only.
+- outside data sources, inference serving by other nodes, the real blockchain (V3 to V5)
 
 ## 18. What the growth experiments showed
 

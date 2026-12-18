@@ -20,11 +20,11 @@ const char* const HELP = R"(OSEI V0 engine
 Usage: osei [--home DIR] <command> [options]
 
   init     create a local network
-             --preset full|small|tiny   model size (default small)
+             --preset full|small|micro|tiny   model size (default small)
              --workers N                miners on this computer (default 2)
              --text FILE                train on your own text file
              --synthetic N              use N made-up tokens instead of text
-             --intervals N --steps N --batch N
+             --intervals N --steps N --batch N --lr-micro N --gate N
   mine     train, audit, merge and earn test coins
              --rounds N                 stop after N rounds (default: run until stopped)
              --grow                     add a trial expert now
@@ -105,6 +105,9 @@ void init(const std::string& home, Args& a) {
     params.intervals = a.number<size_t>("--intervals").value_or(params.intervals);
     params.steps = a.number<size_t>("--steps").value_or(params.steps);
     params.batch = a.number<size_t>("--batch").value_or(params.batch);
+    params.lr_micro = a.number<u64>("--lr-micro").value_or(params.lr_micro);
+    params.gate_m = a.number<size_t>("--gate").value_or(params.gate_m);
+    if (params.intervals < 1 || params.steps < 1 || params.batch < 1 || params.lr_micro < 1 || params.gate_m < 2) fail("bad training settings");
     auto synthetic_n = a.number<size_t>("--synthetic");
     auto text = a.value("--text");
     make_dirs(home + "/data");
@@ -149,8 +152,23 @@ void mine(const std::string& home, Args& a) {
         if (!res) break;
         u64 paid = 0;
         for (const auto& kv : res->paid) paid += kv.second;
-        printf("round %llu: loss %.4f -> %.4f  merged=%s  paid=%g coins\n", (unsigned long long)res->round, res->loss_before,
-               res->loss_after, res->merged ? "true" : "false", coins(paid));
+        std::string extra = node.net->lr_shift ? "  lr/" + std::to_string(1u << node.net->lr_shift) : "";
+        if (node.net->trial) {
+            char buf[80];
+            snprintf(buf, sizeof buf, "  trial: round %llu, gain %+.5f", (unsigned long long)node.net->trial->age, double(node.net->trial->last_gain_micro) / 1e6);
+            extra += buf;
+        }
+        if (const Entry* e = node.ledger.last("model")) {
+            std::string why = e->body.value("why", "");
+            if (e->body.value("round", u64(0)) == res->round + 1 && why.rfind("trial expert", 0) == 0 && why != "trial expert trained") {
+                char buf[120];
+                snprintf(buf, sizeof buf, "\n  -> %s (gain %+.5f after %llu rounds)", why.c_str(), double(e->body.value("gain_micro", int64_t(0))) / 1e6,
+                         (unsigned long long)e->body.value("rounds", u64(0)));
+                extra += why == "trial expert added" ? "\n  -> trial expert added" : buf;
+            }
+        }
+        printf("round %llu: loss %.4f -> %.4f  merged=%s  paid=%g coins%s\n", (unsigned long long)res->round, res->loss_before,
+               res->loss_after, res->merged ? "true" : "false", coins(paid), extra.c_str());
         fflush(stdout);
     }
     node.status({{"state", node.stop->load() ? "stopped" : "idle"}});
