@@ -1,0 +1,4 @@
+[env]
+# Build against the libtorch that ships inside an installed PyTorch 2.6.
+# To use a downloaded libtorch instead, remove this line and set LIBTORCH to its folder.
+LIBTORCH_USE_PYTORCH = "1"

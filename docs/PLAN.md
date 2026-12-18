@@ -3,8 +3,8 @@
 Each number is marked:
 
 - **(D)** derived: worked out by calculation
-- **(A)** assumed: a best guess
-- **(M)** measured later: the first test run will replace it
+- **(M)** measured on an RTX 3050 laptop GPU (6 GB) with `osei bench`
+- **(A)** assumed: a best guess that V0 cannot measure yet
 
 ## 1. Goal
 
@@ -23,9 +23,9 @@ Build a model from scratch that:
 - 4 layers use one shared network. 4 layers use experts.
 - Each token uses the best 2 experts.
 
-Sizes **(D)**:
+Sizes **(D, M)**. The built model matches the calculation:
 
-- Shared core: 50.12M
+- Shared core: 50.10M
 - One expert: 10.04M
 - Total with 4 experts: 90.26M
 - Used per token: 70.19M
@@ -42,8 +42,8 @@ total = 50.1M + N x 10.04M + router
 ## 3. Memory on a 6 GB GPU
 
 - A trainable parameter costs 16 bytes. A frozen one costs 2 bytes. **(D)**
-- Fixed costs: about 2.5 GB for activations, outputs and the GPU runtime. **(D, M)**
-- Training all 4 experts needs about 4 GB. It fits. **(D, M)**
+- Training all 4 experts at batch 8 x 512 tokens peaks at about 4.0 GB. It fits. **(M)**
+- Mixed precision uses bfloat16. It needs no loss scaling, so there is less state to audit.
 - Training every expert stops fitting at about 15 to 20 experts. **(D)**
 
 **Design rule:** experts live in groups of 4 to 8. A worker trains the core plus one group. Memory per worker then stays the same however big the model gets.
@@ -56,24 +56,25 @@ total = 50.1M + N x 10.04M + router
 ## 5. Training time on one laptop
 
 - Cost: 4.2e8 operations per token. **(D)**
-- Speed: 4,700 to 7,100 tokens per second. **(A, M)**
-- Data needed: 1.8B tokens. **(A)**
-- Time: 3 to 4.5 days. **(D)**
+- Speed: about 8,100 tokens per second. **(M)**
+- Data needed: 1.8B tokens (20 per parameter). **(A)**
+- Time: about 2.6 days. **(D)**
 - One GPU cannot run workers in parallel. Local workers take turns and only prove the protocol.
 - Training saves its state every few minutes so it can resume.
 
 ## 6. Cost of a frontier model
 
 - 100B parameters and 2 trillion tokens need 1.2e24 operations. **(D)**
-- That is about 12,700 years on one RTX 3050. **(D)**
-- 100,000 such GPUs would need about 46 days at perfect efficiency. **(D)**
+- At the measured speed that is about 11,200 years on one RTX 3050. **(D, M)**
+- 100,000 such GPUs would need about 41 days at perfect efficiency. **(D)**
 
 ## 7. Bandwidth
 
 - A worker uploads only what it trained: 70 to 90 MB per round. **(D)**
 - Workers sync once every 500 steps.
 - This is 2,000 times less data than syncing every step. **(D)**
-- On a 10 Mbps link an upload takes 56 seconds, about 16% of a round. **(D)**
+- On a 10 Mbps link **(A)** an upload takes 56 seconds. A round of 500 steps takes about 253 seconds at the measured speed **(D)**, so that is 22% extra unless the upload overlaps with training.
+- Updates are stored as int8, 4 times smaller than full precision. **(M)**
 
 ## 8. Audits and stake
 
@@ -100,6 +101,11 @@ This holds only if:
 - the re-run gives the exact same bits, and
 - the audited interval is picked after the worker commits.
 
+Measured: the same training run gives the same SHA-384 hash twice, on CPU and on the GPU (full model, 100 steps). **(M)**
+This needs libtorch's deterministic mode. Without it the full model did not repeat. The program refuses to start if it cannot turn that mode on.
+In tests, a faked interval is caught whenever it is audited, and a swapped update is always caught. **(M)**
+Not yet shown: the same bits on two different GPU models. That is V2 work.
+
 ## 9. Validators
 
 If one third of validators are dishonest and `m` are picked at random, the chance that all are dishonest is **(D)**:
@@ -108,7 +114,7 @@ If one third of validators are dishonest and `m` are picked at random, the chanc
 - m = 10: 0.0017%
 - m = 20: about 3 in 10 billion
 
-The first version uses m = 10.
+The committee of 10 starts in V2. V0 has a single validator on the same computer, so it trusts that validator.
 
 Other limits **(D)**:
 
@@ -136,24 +142,27 @@ Supply: the reward halves on a fixed schedule, so total supply has a hard cap. *
 
 ## 11. Growth and forgetting
 
-- A new expert starts silent. The model's output is the same before and after it is added.
+- A new expert starts as a copy of the busiest one, with a neutral router score, and is switched off. The model's output is exactly the same before and after it is added. **(M)**
+- During a trial it handles a share of tokens in training only. It keeps learning even when the normal update is refused, because training a switched-off expert cannot change the model's answers.
+- Then it is tested, and kept or removed.
+- When a round improves nothing, the next rounds use half the learning rate. Growth waits until smaller steps have been tried, so a learning-rate stall is not mistaken for a full model.
 - An update is accepted only if it improves held-out loss with 99.9% confidence.
-- An update is rolled back if any saved test set gets worse.
+- An update is rolled back if any saved test set gets worse. In V0 the saved test sets come from the same text as the training data, so forgetting after a change of data is not tested yet.
 - A new expert is added when loss stops improving, the router is saturated, and the budget allows it.
 
 ## 12. Cryptography
 
-- **Signatures:** ML-DSA-65 with Ed25519. Both must be valid.
-- **Root keys:** SLH-DSA
-- **Key exchange:** ML-KEM-768 with X25519
-- **Hashing:** SHA-384
+- **Signatures:** ML-DSA-65 with Ed25519. Both must be valid. Built and tested.
+- **Hashing:** SHA-384. Built.
+- **Root keys:** SLH-DSA. Planned for V5.
+- **Key exchange:** ML-KEM-768 with X25519. Planned for V1, when machines first talk to each other.
 - One signature covers a whole update. Overhead is 0.005% of the upload. **(D)**
 - Combining many post-quantum signatures into one is not mature yet. Votes are checked one by one.
 
 ## 13. Security
 
 - **Fake accounts:** stake is required to take part.
-- **Poisoned updates:** robust merging, loss checks, saved test sets and rollback. This limits damage. It does not remove it.
+- **Poisoned updates:** robust merging, loss checks, saved test sets and rollback. This limits damage. It does not remove it. Robust merging needs 3 or more workers; with 2 it is a plain average.
 - **Fake work:** audits and stake (section 8).
 - **Replayed work:** every task has a one-time number inside the signature.
 - **Supply chain:** pinned dependencies and safe weight files only.
@@ -170,8 +179,8 @@ Supply: the reward halves on a fixed schedule, so total supply has a hard cap. *
 
 ## 15. Phases
 
-**V0 Engine.** Miner app with a Start mining button, tokenizer, model, growth, pruning, replay, tests, toy ledger, signed updates, local audit.
-Done when: the model grows from 4 to 8 experts with no loss of old skills, and all rules above pass.
+**V0 Engine (in progress).** Miner app with a Start mining button, tokenizer, model, growth, pruning, replay, tests, toy ledger, signed updates, local audit.
+Done when: the model grows from 4 to 8 experts with no loss of old skills, and all rules above pass. The rules pass. The growth has not happened yet.
 
 **V1 Mining.** Real workers over a peer-to-peer network.
 Done when: 3 or more machines match single-machine results and survive a worker dropping out.
@@ -197,6 +206,50 @@ Self-directed research by the model starts as a sandboxed test in V3. It can sug
 - Exact re-runs across different GPUs are hard to build.
 - Reward gaming and poisoning are reduced, not solved.
 
-## 17. First step
+## 17. What V0 does today
 
-Build the tokenizer and model, then run a GPU test that replaces every **(A)** and **(M)** with a measured value.
+All code is Rust. GPU maths runs on libtorch through the `tch` crate.
+A pure-Rust framework (candle) was tested first: it was bit-exact, but the full model did not fit in 6 GB and it was about 4 times slower.
+
+Built and tested (37 tests, `cargo test --release`):
+
+- the tokenizer and the model, from scratch
+- repeatable training with checkpoints and resume
+- signed commitments, random audits and penalties
+- merging updates, with rollback when tests get worse
+- trial experts: add, train, test, keep or remove
+- the ledger and exact payouts, in whole numbers only
+- the miner page with Start and Stop
+
+Checked against a second implementation: hashes, Merkle proofs, payout splits and an ML-DSA-65 signature made by OpenSSL all match.
+
+Not built yet:
+
+- the network between machines (V1). Today all workers run on one computer and take turns.
+- the same bits across different GPU models (V2)
+- growth by whole groups inside the miner. The model supports it and it is tested, but the miner only grows expert by expert so far.
+- outside data sources, inference serving, the real blockchain (V3 to V5)
+
+## 18. What the growth experiments showed
+
+Growth has not had a fair test yet. This is what was actually run.
+
+- **Run 1** (earlier Python prototype, 40 minutes, small model). The model started trials by itself once its loss stopped improving. All 7 trial experts were removed. That says nothing about growth: a bug meant they were never trained before being tested.
+- **Run 2** (same prototype, after fixes). Stopped early to free the GPU, before any trial began.
+- **Run 3** (this Rust code, on the GPU). One forced, short trial on a small model that was still improving. The expert was trained, audited, tested and removed. Its gain was slightly negative.
+
+What these runs did establish:
+
+- The trigger, the trial, the audit of trial rounds, the test and the removal all work.
+- The first plateau came from a learning rate that was too high for an already-trained model, not from a full model. The learning rate now halves when a round improves nothing.
+
+What is still owed before V0 can be called done: one run to a natural plateau with a trained trial expert.
+
+## 19. Known issues
+
+- The learning rate only goes down. One run showed rounds alternating between accepted and refused, which would push it to its floor quickly. The cause may be momentum in merging. Untested.
+- The default trial is short (2 rounds). It may be too short for any expert to pass a 99.9% test.
+- V0 has one validator, on the same computer. Everything it signs is trusted.
+- The miner page re-checks the whole ledger every second. Fine for now, slow once the ledger is long.
+- Linux on x86-64 only. Turning on libtorch's deterministic mode depends on it.
+- The build takes libtorch from a pip-installed PyTorch 2.6.

@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><title>OSEI miner</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--fg:#1f2328;--mute:#656d76;--line:#d0d7de;--bg:#fff;--blue:#2f81f7;--red:#cf222e}
+@media(prefers-color-scheme:dark){:root{--fg:#e6edf3;--mute:#9198a1;--line:#30363d;--bg:#0d1117}}
+body{font:15px system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg);margin:0;
+display:grid;place-items:center;min-height:100vh}
+main{width:min(560px,92vw);border:1.5px solid var(--line);border-radius:14px;padding:28px}
+h1{font-size:16px;margin:0}header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px}
+#state{color:var(--mute);font-size:13px}
+button{font:600 16px system-ui;border:0;border-radius:32px;padding:18px 0;width:100%;color:#fff;background:var(--blue);cursor:pointer}
+button.on{background:var(--red)}button:disabled{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 8px;margin-top:26px;text-align:center}
+.n{font-size:21px;font-weight:600}.l{font-size:12px;color:var(--mute);margin-top:2px}
+#bar{height:4px;background:var(--line);border-radius:2px;margin-top:22px;overflow:hidden}
+#fill{height:100%;width:0;background:var(--blue);transition:width .4s}
+p{color:var(--mute);font-size:13px;margin:18px 0 0}
+</style>
+<main><header><h1>OSEI miner</h1><span id=state>loading</span></header>
+<button id=btn disabled>Start mining</button><div id=bar><div id=fill></div></div>
+<div class=grid>
+<div><div class=n id=tps>-</div><div class=l>tokens / sec</div></div>
+<div><div class=n id=params>-</div><div class=l>model size</div></div>
+<div><div class=n id=coins>-</div><div class=l>test coins earned</div></div>
+<div><div class=n id=loss>-</div><div class=l>loss</div></div>
+<div><div class=n id=experts>-</div><div class=l>experts</div></div>
+<div><div class=n id=round>-</div><div class=l>rounds done</div></div>
+</div><p id=note></p></main>
+<script>
+const T="__TOKEN__",$=id=>document.getElementById(id);let on=false;
+const size=n=>n>=1e9?(n/1e9).toFixed(1)+"B":(n/1e6).toFixed(n<1e7?1:0)+"M";
+async function poll(){try{const s=await(await fetch("/api/status")).json();on=s.mining;const l=s.live||{};
+$("btn").disabled=!s.ready;$("btn").textContent=on?"Stop":"Start mining";$("btn").className=on?"on":"";
+$("state").textContent=!s.ready?"not set up":on?(l.state||"starting"):"stopped";
+$("tps").textContent=on&&l.tokens_per_sec?l.tokens_per_sec.toLocaleString():"-";
+$("params").textContent=s.ready?size(s.params):"-";$("coins").textContent=s.ready?s.coins.toLocaleString():"-";
+$("loss").textContent=on&&l.loss?l.loss.toFixed(2):s.loss?s.loss.toFixed(2):"-";
+$("experts").textContent=s.ready?s.experts+(s.trial?" (1 on trial)":""):"-";$("round").textContent=s.ready?s.round:"-";
+$("fill").style.width=on&&l.steps?(100*l.step/l.steps)+"%":"0";
+$("note").textContent=s.ready?"Test coins have no money value.":"Run: osei init";
+}catch(e){$("state").textContent="miner is not running"}}
+$("btn").onclick=async()=>{$("btn").disabled=true;await fetch(on?"/api/stop":"/api/start",{method:"POST",headers:{"X-OSEI":T}});poll()};
+poll();setInterval(poll,1000);
+</script>

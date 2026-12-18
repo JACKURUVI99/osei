@@ -1,5 +1,5 @@
-__pycache__/
-*.pyc
-.venv/
-checkpoints/
+target/
 *.safetensors
+*.bin
+*.key
+run/
