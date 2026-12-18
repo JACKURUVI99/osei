@@ -1,0 +1,5 @@
+// Made from src/page.html when the project is configured.
+namespace osei {
+extern const char* const PAGE_HTML;
+const char* const PAGE_HTML = R"OSEIPAGE(@PAGE_HTML@)OSEIPAGE";
+}  // namespace osei

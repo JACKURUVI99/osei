@@ -1,10 +1,11 @@
 build:
-	cargo build --release
+	cmake -S . -B build -G Ninja
+	cmake --build build
 
-check:
-	cargo test --release
+check: build
+	./build/osei_tests
 
 bench: build
-	./target/release/osei bench
+	./build/osei bench
 
 .PHONY: build check bench
