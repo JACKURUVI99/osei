@@ -216,6 +216,13 @@ struct Params {
     static Params from_json(const json& j);
 };
 
+// The learning-rate shift after a refused round. A step that made things worse was too big: halve.
+// A step that helped, but by too little to be sure, was too small: double back.
+inline size_t shift_after_refusal(size_t shift, bool too_big, size_t max_shift) {
+    if (too_big) return std::min(shift + 1, max_shift);
+    return shift > 0 ? shift - 1 : 0;
+}
+
 struct Trial {
     size_t gid = 0, idx = 0;
     size_t src = 0;                 // the expert it was copied from
@@ -285,6 +292,7 @@ class Node {
     std::string model_path(u64 version) const { return p("model/v" + std::to_string(version) + ".safetensors"); }
     Keys keys(const std::string& name) const { return Keys::load_or_create(p("keys/" + name + ".key")); }
     bool lock();                    // only one miner may work on a folder
+    void unlock();
 
     void init(const ModelConfig& cfg, size_t workers, u64 seed, const Params& params);
     const Corpus& corpus() const;

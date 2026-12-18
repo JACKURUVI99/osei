@@ -636,6 +636,14 @@ TEST(swapped_model_file_is_detected) {
     EXPECT_ERROR(n.verify());
 }
 
+TEST(a_folder_is_free_again_after_unlock) {
+    Node a = node();
+    Node b(a.home, torch::kCPU);
+    EXPECT(a.lock() && a.lock() && !b.lock());
+    a.unlock();
+    EXPECT(b.lock());
+}
+
 TEST(only_one_miner_per_folder) {
     Node a = node();
     Node b(a.home, torch::kCPU);
@@ -799,13 +807,9 @@ TEST(learning_rate_goes_down_after_a_harmful_step_and_up_after_a_timid_one) {
     n.net->lr_shift = 2;
     EXPECT(!n.run_round()->merged);
     EXPECT(n.net->lr_shift == 3);
-    // A step so small that its gain cannot be told from noise is refused too, but for the other reason.
-    Node m = node();
-    m.net->params.lr_micro = 1;
-    m.net->lr_shift = 2;
-    RoundResult res = *m.run_round();
-    if (!res.merged) EXPECT(m.net->lr_shift == 1 || m.net->lr_shift == 3);
-    else EXPECT(m.net->lr_shift == 2);
+    // The rule itself: down after harm (to a floor), back up after a step that was only too small.
+    EXPECT(shift_after_refusal(2, true, 6) == 3 && shift_after_refusal(6, true, 6) == 6);
+    EXPECT(shift_after_refusal(2, false, 6) == 1 && shift_after_refusal(0, false, 6) == 0);
 }
 
 TEST(corpus_batches_are_repeatable_and_held_back_data_is_separate) {
@@ -919,6 +923,12 @@ TEST(replies_are_repeatable_signed_and_checkable) {
     EXPECT(Chat(home, torch::kCPU).ask("the cat", opt).text == a.text);
     opt.seed = 6;
     EXPECT(!chat.ask("the cat", opt).cached);
+    // A reply that the reader cut short is marked, and is not handed out later as the full answer.
+    opt.seed = 9;
+    Chat::Reply cut = chat.ask("the dog", opt, [](const std::string&) { return false; });
+    EXPECT(cut.stopped && cut.tokens == 1);
+    Chat::Reply full = chat.ask("the dog", opt);
+    EXPECT(!full.cached && !full.stopped && full.tokens > 1);
     // Out-of-range settings are pulled into range, not trusted.
     opt.max_new = 1'000'000, opt.temperature = 99, opt.top_k = -3;
     EXPECT(chat.ask("the", opt).tokens <= 64);
@@ -1028,6 +1038,28 @@ TEST(web_server_answers_streams_and_refuses_bad_requests) {
     EXPECT(http(port, "GET / HTTP/1.1\r\n" + std::string(40000, 'a') + "\r\n\r\n").find("200") == std::string::npos);
     server.stop();
     loop.join();
+}
+
+// Made with the eth_account library: key 1 signing the text "hello" the way MetaMask does.
+static const char* const ETH_HELLO_SIG = "e5ddc160e4c8f92de507c7db9b982d4f9b7197bfa421864aeadc586bc96b09ae0ba0c5b131650ae4994cff1839341d00f3735ef5abc62ac8fe2cf50f65208e2a1b";
+
+TEST(metamask_link_needs_the_wallets_own_signature) {
+    // The well-known address of the secret key 1 checks the address rule against Ethereum itself.
+    Bytes one(32, 0);
+    one[31] = 1;
+    EXPECT(eth_address_of_key(one) == "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf");
+    EXPECT(hex(keccak256(Bytes())) == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470");
+    // A signature made by a real wallet (key 1) over the text "hello".
+    Bytes sig = unhex(std::string(ETH_HELLO_SIG));
+    EXPECT(eth_recover("hello", sig) == eth_address_of_key(one));
+    EXPECT(eth_recover("hellp", sig) != eth_address_of_key(one));
+    Keys keys = Keys::generate();
+    std::string eth = eth_address_of_key(one);
+    EXPECT_ERROR(make_link(keys, eth, sig));                         // a signature over some other text
+    EXPECT_ERROR(make_link(keys, "0x1234", sig));
+    EXPECT_ERROR(eth_recover("hello", Bytes(65, 0)));
+    EXPECT_ERROR(eth_recover("hello", Bytes(10, 1)));
+    EXPECT(!check_link(json::object()) && !check_link("x"));
 }
 
 // ---- runner ----------------------------------------------------------------------

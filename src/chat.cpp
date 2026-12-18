@@ -108,9 +108,10 @@ Chat::Reply Chat::ask(const std::string& prompt, GenOptions opt, const OnText& o
         if (whole <= sent || !on_text) return true;
         std::string piece = clean_utf8(bytes.substr(sent, whole - sent));
         sent = whole;
-        return on_text(piece);
+        if (!on_text(piece)) r.stopped = true;
+        return !r.stopped;
     });
-    if (on_text && sent < bytes.size()) on_text(clean_utf8(bytes.substr(sent)));
+    if (on_text && !r.stopped && sent < bytes.size()) on_text(clean_utf8(bytes.substr(sent)));
     r.text = clean_utf8(bytes);
     r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     // Signed with the wallet key, so a reply carries the same address as the coins.
@@ -119,7 +120,7 @@ Chat::Reply Chat::ask(const std::string& prompt, GenOptions opt, const OnText& o
                  {"seed", opt.seed}, {"temperature_milli", int64_t(opt.temperature * 1000)}, {"top_k", opt.top_k},
                  {"max_new", opt.max_new}, {"device", device_.is_cuda() ? "gpu" : "cpu"}, {"signer", k.address()}};
     r.receipt = {{"body", body}, {"public", hex(k.public_key())}, {"sig", hex(k.sign(canon(body)))}};
-    cache_.put(key, r);
+    if (!r.stopped) cache_.put(key, r);     // a reply that was cut short is not the answer to this prompt
     return r;
 }
 

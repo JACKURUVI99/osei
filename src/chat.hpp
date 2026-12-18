@@ -20,6 +20,7 @@ class Chat {
         size_t tokens = 0;
         double seconds = 0;
         bool cached = false;
+        bool stopped = false;   // the reader stopped it before the end
     };
     // Called with each new piece of text as it is produced. Return false to stop.
     using OnText = std::function<bool(const std::string&)>;

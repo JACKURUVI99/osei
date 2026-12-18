@@ -176,4 +176,14 @@ class Corpus {
     size_t train_end_, shard_len_, n_suites_ = 3;
 };
 
+// ---- link to an Ethereum wallet such as MetaMask (eth.cpp) ----
+Bytes keccak256(View data);
+std::string eth_address_of_key(View secret);                           // "0x" + 40 hex digits
+std::string eth_recover(const std::string& text, View sig);            // who signed this text
+bool eth_address_ok(const std::string& address);
+std::string link_message(const std::string& osei_address, const std::string& eth_address);
+json make_link(const Keys& keys, const std::string& eth_address, View eth_sig);    // fails unless the wallet signed
+bool check_link(const json& link);                                     // both signatures are valid
+std::string linked_ethereum(const std::string& home, const std::string& osei_address);   // "" if none
+
 }  // namespace osei

@@ -46,7 +46,7 @@ find_package(Threads REQUIRED)
 
 add_compile_options(-Wall -Wextra)
 
-add_library(osei_base STATIC src/base.cpp src/tokenizer.cpp src/http.cpp)
+add_library(osei_base STATIC src/base.cpp src/tokenizer.cpp src/http.cpp src/eth.cpp)
 target_include_directories(osei_base PUBLIC src)
 target_link_libraries(osei_base PUBLIC OpenSSL::Crypto nlohmann_json::nlohmann_json Threads::Threads)
 

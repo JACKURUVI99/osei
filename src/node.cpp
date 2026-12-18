@@ -187,6 +187,11 @@ bool Node::lock() {
     return false;
 }
 
+void Node::unlock() {
+    if (lock_fd_ >= 0) close(lock_fd_);
+    lock_fd_ = -1;
+}
+
 void Node::init(const ModelConfig& cfg, size_t workers, u64 seed, const Params& params) {
     if (net) fail("this folder already holds a network");
     for (const char* d : {"keys", "model", "rounds"}) make_dirs(p(d));
@@ -602,10 +607,7 @@ std::optional<RoundResult> Node::run_round(const Cheat& cheat) {
             net->merged_streak = 0;
         }
     } else {
-        // Refused. If the step made things worse it was too big: halve the learning rate.
-        // If it helped, but by too little to be sure, it was too small: double it back.
-        if (too_big) net->lr_shift = std::min(net->lr_shift + 1, pr.max_lr_shift);
-        else if (net->lr_shift > 0) net->lr_shift -= 1;
+        net->lr_shift = shift_after_refusal(net->lr_shift, too_big, pr.max_lr_shift);
         net->merged_streak = 0;
     }
     net->round += 1;

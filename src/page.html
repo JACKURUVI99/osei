@@ -1,5 +1,6 @@
 <!doctype html><html lang=en><meta charset=utf-8><title>OSEI</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
+<link rel=icon href="data:,">
 <style>
 :root{color-scheme:light dark;--fg:#1f2328;--mute:#656d76;--line:#d0d7de;--bg:#fff;--soft:#f6f8fa;--blue:#2f81f7;--red:#cf222e;--green:#1a7f37}
 @media(prefers-color-scheme:dark){:root{--fg:#e6edf3;--mute:#9198a1;--line:#30363d;--bg:#0d1117;--soft:#161b22;--green:#3fb950}}
@@ -19,8 +20,8 @@ h1{font-size:16px;margin:0}.mute{color:var(--mute);font-size:13px}
 form{display:flex;gap:10px;padding:14px 22px;border-top:1.5px solid var(--line)}
 textarea{flex:1;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:none;height:46px}
 textarea:focus{outline:2px solid var(--blue);outline-offset:-1px}
-button{font:600 15px system-ui;border:0;border-radius:24px;padding:0 22px;color:#fff;background:var(--blue);cursor:pointer}
-button:disabled{opacity:.5;cursor:default}button.on{background:var(--red)}
+button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:0 22px;color:#fff;background:var(--blue);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button.on{background:var(--red)}button.ghost{width:100%;padding:9px 0;margin:14px 0 6px;background:none;color:var(--fg);border:1.5px solid var(--line)}
 aside{border-left:1.5px solid var(--line);padding:18px 20px;overflow-y:auto}
 aside h2{font-size:13px;margin:0 0 12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 #mine{width:100%;padding:14px 0;margin-bottom:4px}
@@ -34,7 +35,7 @@ input{font:inherit;color:var(--fg);background:var(--bg);border:1.5px solid var(-
 <header><h1>OSEI</h1><span class=mute id=state>loading</span></header>
 <div id=log><div class="msg mute" id=hello>Write the start of a text and the model continues it.
 This model is small and was trained on short stories. It does not answer questions yet.
-It runs on this computer. Every reply is signed, so anyone can check which model wrote it.</div></div>
+It runs on this computer. Every reply is signed by your wallet key and names the model that wrote it.</div></div>
 <form id=form><textarea id=box placeholder="Once upon a time" autofocus></textarea><button id=send>Send</button></form>
 </section>
 <aside>
@@ -48,8 +49,9 @@ It runs on this computer. Every reply is signed, so anyone can check which model
 <dt>Experts</dt><dd id=experts>-</dd>
 </dl>
 <h2>Wallet</h2>
-<dl><dt>Test coins</dt><dd id=coins>-</dd><dt>Stake</dt><dd id=stake>-</dd></dl>
-<div class=addr id=addr></div><p class=mute>Test coins have no money value.</p>
+<dl><dt>Test coins (all miners here)</dt><dd id=coins>-</dd><dt>Stake</dt><dd id=stake>-</dd></dl>
+<div class=mute>Your address</div><div class=addr id=addr></div>
+<button id=link class=ghost>Connect MetaMask</button><div class=mute id=linknote></div><p class=mute>Test coins have no money value. Linking MetaMask proves that both wallets are yours. Nothing is on a blockchain yet.</p>
 <h2>Reply settings</h2>
 <label>Length (tokens)<input id=tokens type=number min=1 max=512 value=120></label>
 <label>Randomness<input id=temp type=number min=0 max=2 step=0.1 value=0.8></label>
@@ -67,10 +69,11 @@ $("loss").textContent=mining&&l.loss?l.loss.toFixed(2):s.loss?s.loss.toFixed(2):
 $("round").textContent=s.ready?s.round:"-";$("params").textContent=s.ready?size(s.params):"-";
 $("experts").textContent=s.ready?s.experts+(s.trial?" (+1 on trial)":""):"-";
 $("coins").textContent=s.ready?s.coins.toLocaleString():"-";$("stake").textContent=s.ready?s.stake.toLocaleString():"-";
-$("addr").textContent=s.address||"";$("fill").style.width=mining&&l.steps?(100*l.step/l.steps)+"%":"0";
+$("addr").textContent=s.address||"";$("link").disabled=!s.ready;if(s.ethereum){$("link").textContent="Change MetaMask wallet";$("linknote").textContent="Linked to "+s.ethereum.slice(0,8)+"…"+s.ethereum.slice(-6)}
+$("fill").style.width=mining&&l.steps?(100*l.step/l.steps)+"%":"0";
 }catch(e){$("state").textContent="not running"}}
 $("mine").onclick=async()=>{$("mine").disabled=true;await fetch(mining?"/api/stop":"/api/start",{method:"POST",headers:{"X-OSEI":T}});poll()};
-async function ask(prompt){busy=true;$("send").disabled=true;$("hello").remove&&$("hello").remove();
+async function ask(prompt){busy=true;$("send").disabled=true;$("hello")?.remove();
 const log=$("log");log.append(el("div","msg you",prompt));
 const box=el("div","msg ai"),out=el("span");box.append(el("span","echo",prompt),out);log.append(box);log.scrollTop=log.scrollHeight;
 try{const r=await fetch("/api/chat",{method:"POST",headers:{"X-OSEI":T,"Content-Type":"application/json"},
@@ -82,11 +85,21 @@ let nl;while((nl=buf.indexOf("\n"))>=0){const ev=JSON.parse(buf.slice(0,nl));buf
 if(ev.text){out.textContent+=ev.text;log.scrollTop=log.scrollHeight}
 if(ev.error)out.textContent+=" ["+ev.error+"]";
 if(ev.done){const f=el("div","foot");const speed=ev.seconds>0?Math.round(ev.tokens/ev.seconds)+" tokens/s":"from cache";
-f.append(el("b",null,"signed"),document.createTextNode(" · model "+ev.receipt.body.model.slice(0,10)+" · "+ev.tokens+" tokens · "+speed+" · show receipt"));
+f.append(el("b",null,"signed"),document.createTextNode(" · model "+ev.receipt.body.model.slice(0,10)+" · "+ev.tokens+" tokens · "+speed+(ev.stopped?" · stopped early":"")+" · show receipt"));
 const pre=el("pre",null,JSON.stringify(ev.receipt.body,null,1));pre.hidden=true;f.append(pre);f.onclick=()=>pre.hidden=!pre.hidden;box.append(f)}}}
 }catch(e){out.textContent+=" ["+e.message+"]"}
 busy=false;$("send").disabled=false;log.scrollTop=log.scrollHeight;$("box").focus()}
 $("form").onsubmit=e=>{e.preventDefault();const t=$("box").value;if(!t.trim()||busy)return;$("box").value="";ask(t)};
 $("box").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("form").requestSubmit()}};
+const post=async(path,body)=>(await fetch(path,{method:"POST",headers:{"X-OSEI":T,"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+const hexOf=t=>"0x"+[...new TextEncoder().encode(t)].map(b=>b.toString(16).padStart(2,"0")).join("");
+$("link").onclick=async()=>{const note=$("linknote");
+if(!window.ethereum){note.textContent="MetaMask was not found in this browser.";return}
+try{const[ethereum]=await window.ethereum.request({method:"eth_requestAccounts"});
+const m=await post("/api/link/message",{ethereum});if(!m.message)throw new Error(m.error);
+note.textContent="Sign the message in MetaMask. It sends no transaction.";
+const sig=await window.ethereum.request({method:"personal_sign",params:[hexOf(m.message),ethereum]});
+const r=await post("/api/link",{ethereum,sig});if(!r.ok)throw new Error(r.error);
+note.textContent="Linked.";poll()}catch(e){note.textContent="Not linked: "+(e.message||"cancelled")}};
 poll();setInterval(poll,1000);
 </script></html>

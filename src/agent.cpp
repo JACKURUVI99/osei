@@ -123,14 +123,27 @@ class Agent {
                    s["loss"].is_null() ? "-" : std::to_string(s["loss"].get<double>()).substr(0, 6).c_str());
         } else if (tool == "wallet") {
             node_.reload();
+            if (!node_.net) fail("No network here yet. Run: osei init");
             State st = node_.ledger.state();
-            std::string a = node_.keys("miner-0").address();
-            std::cout << "  address " << a << "\n  coins   " << coins(st.balances[a]) << " (test coins, no money value)\n  stake   " << coins(st.stakes[a]) << "\n";
+            u64 total = 0, stake = 0;
+            for (size_t w = 0; w < node_.net->workers; w++) {
+                std::string a = node_.keys("miner-" + std::to_string(w)).address();
+                std::cout << "  miner " << w << "  " << a << "  " << coins(st.balances[a]) << " coins\n";
+                total += st.balances[a], stake += st.stakes[a];
+            }
+            std::cout << "  total " << coins(total) << " test coins (no money value), stake " << coins(stake) << "\n";
+            std::string eth = linked_ethereum(home_, node_.keys("miner-0").address());
+            if (!eth.empty()) std::cout << "  linked MetaMask wallet " << eth << "\n";
         } else if (tool == "mine") {
             size_t rounds = args.empty() ? 1 : size_t(number(args, "rounds"));
             if (rounds < 1 || rounds > 100000) fail("rounds must be between 1 and 100000");
             node_.reload();
             if (!node_.lock()) fail("a miner is already running on this folder");
+            // The folder is held only while mining, so the page can mine when the agent is idle.
+            struct Release {
+                Node& n;
+                ~Release() { n.unlock(); }
+            } release{node_};
             node_.device = best_device();
             node_.stop->store(false);
             for (size_t i = 0; i < rounds; i++) {
@@ -191,12 +204,14 @@ class Agent {
     void say(const std::string& prompt) {
         std::string why = chat_.problem();
         if (!why.empty()) fail(why);
+        if (g_stop) g_stop->store(false);       // an old Ctrl-C must not cut this reply
         Chat::Reply r = chat_.ask(prompt, opt_, [&](const std::string& piece) {
             std::cout << piece << std::flush;
             return !(g_stop && g_stop->load());
         });
         last_prompt_ = prompt, last_reply_ = r.text, receipt_ = r.receipt;
-        if (r.seconds > 0) printf("\n  [%zu tokens, %.0f per second, signed]\n", r.tokens, double(r.tokens) / r.seconds);
+        if (r.stopped) std::cout << "\n  [stopped]\n";
+        else if (r.seconds > 0) printf("\n  [%zu tokens, %.0f per second, signed]\n", r.tokens, double(r.tokens) / r.seconds);
         else std::cout << "\n  [from cache, signed]\n";
         if (g_stop) g_stop->store(false);
     }

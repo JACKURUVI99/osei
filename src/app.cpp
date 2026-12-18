@@ -50,9 +50,10 @@ class Miner {
         ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
         if (n <= 0) return false;
         self[n] = 0;
+        const std::string log_path = home_ + "/miner.log";      // made before the fork: the child must not allocate
         pid_ = fork();
         if (pid_ == 0) {
-            int log = open((home_ + "/miner.log").c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+            int log = open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
             if (log >= 0) {
                 dup2(log, 1);
                 dup2(log, 2);
@@ -91,12 +92,12 @@ int run_app(const std::string& home, uint16_t port) {
     page.replace(page.find("__TOKEN__"), 9, secret);
 
     // Load the model in the background, so the page opens at once and the first reply does not wait.
-    std::thread([&chat] {
+    std::thread warm([&chat] {
         try {
             chat.warm_up();
         } catch (const std::exception&) {
         }
-    }).detach();
+    });
 
     std::cout << "OSEI: http://127.0.0.1:" << server.port() << std::endl;
     server.serve([&](const Request& req, Response& res) {
@@ -116,7 +117,10 @@ int run_app(const std::string& home, uint16_t port) {
                 std::lock_guard<std::mutex> lock(node_mutex);
                 node.reload();
                 s = node.summary();
-                if (s.value("ready", false)) s["address"] = node.keys("miner-0").address();
+                if (s.value("ready", false)) {
+                    s["address"] = node.keys("miner-0").address();
+                    s["ethereum"] = linked_ethereum(home, s["address"]);
+                }
             } catch (const std::exception& e) {
                 s = {{"ready", false}, {"error", e.what()}};
             }
@@ -127,6 +131,29 @@ int run_app(const std::string& home, uint16_t port) {
         } else if (post && req.path == "/api/stop") {
             miner.stop();
             send_json({{"ok", true}});
+        } else if (post && (req.path == "/api/link/message" || req.path == "/api/link")) {
+            // Step 1 hands out the text to sign. Step 2 checks the wallet's signature and saves the link.
+            json in = json::parse(req.body, nullptr, false);
+            try {
+                if (!in.is_object()) fail("bad request");
+                std::string eth = in.value("ethereum", "");
+                for (char& c : eth) c = char(std::tolower(static_cast<unsigned char>(c)));
+                if (!eth_address_ok(eth)) fail("that is not an Ethereum address");
+                std::lock_guard<std::mutex> lock(node_mutex);
+                node.reload();
+                if (!node.net) fail("No network here yet. Run: osei init");
+                Keys keys = node.keys("miner-0");
+                if (req.path == "/api/link/message") {
+                    send_json({{"message", link_message(keys.address(), eth)}});
+                } else {
+                    std::string sig = in.value("sig", "");
+                    json link = make_link(keys, eth, unhex(sig.rfind("0x", 0) == 0 ? sig.substr(2) : sig));
+                    write_json(home + "/wallet-link.json", link);
+                    send_json({{"ok", true}, {"ethereum", eth}});
+                }
+            } catch (const std::exception& e) {
+                send_json({{"ok", false}, {"error", e.what()}});
+            }
         } else if (post && req.path == "/api/chat") {
             json in = json::parse(req.body, nullptr, false);
             if (!in.is_object() || !in.value("prompt", json()).is_string()) {
@@ -143,7 +170,7 @@ int run_app(const std::string& home, uint16_t port) {
                 Chat::Reply r = chat.ask(in["prompt"].get<std::string>(), opt, [&](const std::string& piece) {
                     return res.write(json{{"text", piece}}.dump() + "\n");
                 });
-                res.write(json{{"done", true}, {"tokens", r.tokens}, {"seconds", r.seconds}, {"cached", r.cached}, {"receipt", r.receipt}}.dump() + "\n");
+                res.write(json{{"done", true}, {"tokens", r.tokens}, {"seconds", r.seconds}, {"cached", r.cached}, {"stopped", r.stopped}, {"receipt", r.receipt}}.dump() + "\n");
             } catch (const std::exception& e) {
                 res.write(json{{"error", e.what()}}.dump() + "\n");
             }
@@ -151,6 +178,7 @@ int run_app(const std::string& home, uint16_t port) {
             res.send(404, "text/plain", "not found");
         }
     });
+    warm.join();
     miner.stop();
     g_server = nullptr;
     return 0;
