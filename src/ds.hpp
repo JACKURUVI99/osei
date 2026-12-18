@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Small data structures used by the tokenizer, the chat and the agent.
 #pragma once
 #include <algorithm>

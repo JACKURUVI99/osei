@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // OSEI: the model, training, and the node that mines, audits, merges and pays.
 #pragma once
 #include <atomic>

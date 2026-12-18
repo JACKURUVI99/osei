@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // The local page: mine with one button, and chat with the model. It listens on this computer only.
 #include <csignal>
 #include <iostream>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Command line: osei <command>.
 #include <csignal>
 #include <iostream>

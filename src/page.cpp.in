@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Made from src/page.html when the project is configured.
 namespace osei {
 extern const char* const PAGE_HTML;

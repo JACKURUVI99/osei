@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Linking an Ethereum wallet (MetaMask) to an OSEI address.
 // The Ethereum wallet signs a short text that names both addresses, and the OSEI key signs
 // the same text. Together they prove that one person holds both keys. No transaction is sent.

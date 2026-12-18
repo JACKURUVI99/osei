@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // The agent's tool box: which tools exist, and which one a typed line means.
 // No model is involved in choosing a tool. The choice is by exact name, by unique
 // prefix, or by text search over the tools' descriptions, and a guess always asks first.

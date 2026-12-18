@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // A small HTTP server for the local miner and chat page.
 // One thread per connection, so a long streamed reply never blocks the status poll.
 #pragma once

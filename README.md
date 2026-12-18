@@ -171,4 +171,6 @@ With a re-check on every round, honest work wins even with no stake at all.
 
 ## License
 
-Open source. The license will be chosen before the first code release.
+[Apache License 2.0](LICENSE). You may use, change and share the code, also in products, as long as you keep the license and the [notice](NOTICE). It also grants the patent rights needed to use the code.
+
+The libraries and the sample text that OSEI uses keep their own licenses. See [THIRD_PARTY.md](THIRD_PARTY.md).

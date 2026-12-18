@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // The agent: one prompt for chatting with the model and for running the node.
 #include "agent.hpp"
 

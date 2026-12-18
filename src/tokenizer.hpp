@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // A byte-level BPE tokenizer, trained from scratch.
 //
 // Tokens 0..255 are single bytes, 256 is the end-of-text mark, and every later

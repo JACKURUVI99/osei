@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // OSEI: the parts that need no tensor library.
 // Random numbers, hashing, Merkle trees, hybrid post-quantum keys, the ledger and files.
 #pragma once

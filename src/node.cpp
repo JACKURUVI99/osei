@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // One node: it gives out tasks, trains them, audits them, merges the good ones and pays.
 // In V0 the validator and all workers run on one computer and take turns.
 #include <algorithm>

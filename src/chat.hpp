@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Talking to the model: text in, text out, with a signed receipt.
 #pragma once
 #include <functional>

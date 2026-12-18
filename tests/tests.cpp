@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 JACKURUVI99 and the OSEI contributors
 // Every rule in docs/PLAN.md that can be tested, tested. Runs on a CPU.
 #include <cmath>
 #include <cstdlib>
