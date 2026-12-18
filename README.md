@@ -48,7 +48,8 @@ You start the app and open one page. It has a **Start mining** button, your wall
 
 - **Mine.** Press the button. The miner trains on your GPU, signs its result, gets audited, and shows the test coins it earned. Press **Stop** at any time. Your progress is saved.
 - **Chat.** Write the start of a text and the model continues it. Words appear as they are produced. You can chat while mining.
-- **Signed replies.** Every reply comes with a receipt: which model wrote it, with which settings, signed by your wallet key. Anyone can check a receipt.
+- **Signed replies.** Every reply comes with a receipt: which model it names, with which settings, signed by your wallet key. Anyone can check that you signed it.
+- **MetaMask.** Press **Connect MetaMask** and sign one short message. It links your MetaMask address to your OSEI wallet. No transaction is sent and no money moves.
 
 Today everything runs on your own computer, and the page only answers to your own browser. Reaching other miners over the internet comes in V1.
 
@@ -61,14 +62,16 @@ One prompt in the terminal, for chatting and for running your node.
 ```
 $ osei agent
 osei> /mine 2; /verify
-  round 0: loss 8.3257 -> 4.2418  merged  paid 50.0000 coins
-  round 1: loss 4.2418 -> 3.8301  merged  paid 50.0000 coins
-  Ledger and model are consistent.
+  round 16: loss 2.4000 -> 2.3588  merged  paid 50.0000 coins
+  round 17: loss 2.3588 -> 2.3247  merged  paid 50.0000 coins
+  Ledger and model are consistent. Minted 1100.0000, burned 0.0000.
 osei> how many coins do I have
 Run /wallet? [y/N] y
-  coins   50.0000 (test coins, no money value)
+  miner 0  59a7145668081a8a3f92b022139c593202995296  513.8781 coins
+  miner 1  31894736c150650c2f0d94c840420911a0113238  386.1219 coins
+  total 900.0000 test coins (no money value), stake 200.0000
 osei> Once upon a time
- there was a little boy named Tim. He had a favorite toy boat...
+, there was a little girl named Amy. Amy had a toy box...
 ```
 
 - A line that starts with `/` is a command. A short prefix is enough: `/ver` runs `/verify`.
@@ -151,8 +154,8 @@ With a re-check on every round, honest work wins even with no stake at all.
 - This will not match GPT or Claude on one laptop. A model that size needs about 10,000 years of training on one such GPU. Only a large network can do that.
 - Open training of large models already exists (Templar, Covenant). What is new here is the growing model and the nonstop learning.
 - Nobody has shown that a small core with thousands of experts can match one big model. That is the question this project tests.
-- Growth has not had a fair test yet. The steps all work: add an expert, train it, test it, keep or remove it. But no expert has been accepted so far, and no run has reached a natural plateau with a trained trial expert. See the [plan](docs/PLAN.md), sections 18 and 19.
-- Coins are test coins. They have no money value.
+- Growth has not been shown to help yet. The steps all work: add an expert, train it, test it, keep or remove it. One run reached a natural plateau and trained a trial expert for 16 rounds; it did not help and was removed. No expert has been accepted so far. See the [plan](docs/PLAN.md), sections 18 and 19.
+- Coins are test coins. They have no money value. Linking MetaMask does not put them on a blockchain.
 
 ## Read more
 

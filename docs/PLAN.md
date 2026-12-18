@@ -255,24 +255,28 @@ Not built yet:
 
 ## 18. What the growth experiments showed
 
-Growth has not had a fair test yet. This is what was actually run.
+Growth has not been shown to help yet. This is what was actually run.
 
-- **Run 1** (earlier Python prototype, 40 minutes, small model). The model started trials by itself once its loss stopped improving. All 7 trial experts were removed. That says nothing about growth: a bug meant they were never trained before being tested.
-- **Run 2** (same prototype, after fixes). Stopped early to free the GPU, before any trial began.
-- **Run 3** (this Rust code, on the GPU). One forced, short trial on a small model that was still improving. The expert was trained, audited, tested and removed. Its gain was slightly negative.
+- **Run 1** (Python prototype). All 7 trial experts were removed, but a bug meant they were never trained before being tested.
+- **Run 2** (same prototype, after fixes). Stopped before any trial began.
+- **Run 3** (Rust, small model, 27 rounds). The trial started while the model was still improving. Its gain stayed slightly negative. The learning rate then sank to its floor and most rounds were refused.
+- **Run 4** (C++, 0.77M-parameter model, 40 rounds). With the fixes from run 3: trial tokens route as if the new expert were on, its router row starts as a copy, the plateau window is 6 rounds, and the learning rate can rise again.
+  - Loss fell from 8.34 to 2.42 in 18 rounds, then flattened.
+  - Growth started by itself at round 20, at a real plateau.
+  - The trial expert was trained for 16 rounds. Its measured gain stayed between −0.0021 and −0.0007. It was removed.
 
-What these runs did establish:
+What these runs established:
 
 - The trigger, the trial, the audit of trial rounds, the test and the removal all work.
-- The first plateau came from a learning rate that was too high for an already-trained model, not from a full model. The learning rate now halves when a round improves nothing.
+- Run 4 is the first fair trial. A copy of an existing expert, trained on a quarter of the tokens, did not help a model this small at its plateau.
 
-What is still owed before V0 can be called done: one run to a natural plateau with a trained trial expert.
+Still owed before V0 is done: an accepted expert. Next things to try: a larger model with more data per round, a trial expert that starts from a different expert than the busiest, and a share of trial tokens above 25%.
 
 ## 19. Known issues
 
-- The learning rate only goes down. One run showed rounds alternating between accepted and refused, which would push it to its floor quickly. The cause may be momentum in merging. Untested.
-- The default trial is short (2 rounds). It may be too short for any expert to pass a 99.9% test.
+- **Stalled rounds.** In run 4, 16 of the last 20 rounds were refused. Refused rounds pay nothing, so honest miners earn nothing while the model is at a plateau. The learning rate moved between 1/8 and 1/64 without settling.
 - V0 has one validator, on the same computer. Everything it signs is trusted.
-- The miner page re-checks the whole ledger every second. Fine for now, slow once the ledger is long.
+- A reply receipt proves who signed a reply and which model they name, not that the model produced it.
+- The MetaMask link is stored on this computer only. It is not on any chain.
 - Linux on x86-64 only. Turning on libtorch's deterministic mode depends on it.
 - The build takes libtorch from a pip-installed PyTorch 2.6.
