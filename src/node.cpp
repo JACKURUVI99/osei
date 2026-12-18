@@ -727,8 +727,11 @@ void Node::grow(Model& model, const Corpus& data) {
         return;
     }
     // Test: the same model with and without the new expert, on held-back data.
-    std::vector<Seqs> sets = {data.gate_set(pr.gate_m)};
-    for (const Seqs& s : data.suites(pr.gate_m)) sets.push_back(s);
+    // A new expert's gain is small, so this test reads up to 8 times more text than the merge test.
+    // The noise in the measured gain shrinks with the square root of the text read.
+    size_t m = pr.gate_m * TRIAL_TEXT;
+    std::vector<Seqs> sets = {data.gate_set(m)};
+    for (const Seqs& s : data.suites(m)) sets.push_back(s);
     std::vector<std::vector<double>> before, after;
     for (const Seqs& s : sets) before.push_back(seq_losses(model, s));
     model.accept_expert(trial.gid, trial.idx);

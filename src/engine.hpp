@@ -225,6 +225,8 @@ inline size_t shift_after_refusal(size_t shift, bool too_big, size_t max_shift) 
     return shift > 0 ? shift - 1 : 0;
 }
 
+constexpr size_t TRIAL_TEXT = 8;     // the trial test reads this many times more held-back text than the merge test
+
 struct Trial {
     size_t gid = 0, idx = 0;
     size_t src = 0;                 // the expert it was copied from

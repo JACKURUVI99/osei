@@ -271,12 +271,29 @@ What these runs established:
 - The trigger, the trial, the audit of trial rounds, the test and the removal all work.
 - A trained trial expert gets a full test, and is removed when it does not help.
 
-Run 4 is inconclusive: the trial ran during a stall that the learning rate had not settled. Still owed before V0 is done: an accepted expert. Next things to try: a plateau test that waits until the learning rate has settled, a larger model with more data per round, and a share of trial tokens above 25%.
+Run 4 is inconclusive: the trial ran during a stall, not a plateau.
+
+- **Run 5** (same model and settings, 62 rounds). Growth now waits until at most one round in the window was accepted.
+  - The trigger held off while the model was still learning slowly, and started the first trial at round 22.
+  - Trial 1: gain +0.0005 after 16 rounds. Removed.
+  - Trial 2, started at the true plateau (loss 2.4568, no accepted round since round 33): gain rose from −0.0011 to +0.0020 by its last round. Removed.
+- **Run 6** (continues run 5, 40 more rounds). The trial test now reads 8 times more held-back text, so a small real gain can stand out from noise.
+  - Trial 3: gain +0.0006 after 16 rounds. Removed.
+  - Trial 4: −0.0007 at round 8 when the run ended. No result.
+  - No round was accepted in all 40 rounds. The loss stayed at 2.4568.
+
+What runs 5 and 6 show:
+
+- The growth trigger and the trial test now work as designed.
+- At a real plateau, trained trial experts end with small positive gains, from +0.0005 to +0.0020. None came near the bar to be kept.
+- On a model this small (0.77M parameters), a copied expert adds very little. This does not yet say whether growth helps a larger model.
+
+Still owed before V0 is done: an accepted expert. Next: repeat on the `small` model (5M parameters) with more text per round.
 
 ## 19. Known issues
 
 - **Stalled rounds.** In run 4, 16 of the last 20 rounds were refused, and the learning rate moved between 1/8 and 1/64 without settling. A refused round pays nothing at the time. Its pool carries over and is paid in one lump at the next merge (750 coins at round 32), to whoever did that round's work.
-- **Growth trigger.** It fired after two refused rounds while the learning rate was still moving. It should wait until the learning rate has settled.
+- **Plateaus stop the pay.** Once the model stalls, nearly every round is refused (all 40 in run 6). Miners are paid only when a later round is accepted.
 - V0 has one validator, on the same computer. Everything it signs is trusted.
 - A reply receipt proves who signed a reply and which model they name, not that the model produced it.
 - The MetaMask link is stored on this computer only. It is not on any chain.
