@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 110" width="760" role="img" aria-label="Roadmap from V0 to V6"><style>.t{font-weight:600;font-size:14px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}.s{font-weight:400;font-size:12px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#656d76}.b{fill:none;stroke:#8c959f;stroke-width:1.5}.l{stroke:#8c959f;stroke-width:1.5;fill:none}.h{fill:#2f81f7;stroke:#2f81f7;stroke-width:1.5}.w{font-weight:600;font-size:14px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#ffffff}.d{fill:none;stroke:#2f81f7;stroke-width:1.5;stroke-dasharray:5 4}.ac{font-weight:600;font-size:13px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#2f81f7}.m{fill:#8c959f}@media(prefers-color-scheme:dark){.t{fill:#e6edf3}.s{fill:#9198a1}}</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="m"/></marker></defs><path class="l" d="M50 40H710"/>
+<circle class="h" cx="50" cy="40" r="8"/><text class="ac" x="50" y="72" text-anchor="middle">V0</text>
+<text class="s" x="50" y="92" text-anchor="middle">Engine</text>
+<circle cx="160" cy="40" r="6" class="m"/><text class="t" x="160" y="72" text-anchor="middle">V1</text>
+<text class="s" x="160" y="92" text-anchor="middle">Mining</text>
+<circle cx="270" cy="40" r="6" class="m"/><text class="t" x="270" y="72" text-anchor="middle">V2</text>
+<text class="s" x="270" y="92" text-anchor="middle">Proof</text>
+<circle cx="380" cy="40" r="6" class="m"/><text class="t" x="380" y="72" text-anchor="middle">V3</text>
+<text class="s" x="380" y="92" text-anchor="middle">Learning</text>
+<circle cx="490" cy="40" r="6" class="m"/><text class="t" x="490" y="72" text-anchor="middle">V4</text>
+<text class="s" x="490" y="92" text-anchor="middle">Inference</text>
+<circle cx="600" cy="40" r="6" class="m"/><text class="t" x="600" y="72" text-anchor="middle">V5</text>
+<text class="s" x="600" y="92" text-anchor="middle">Chain</text>
+<circle cx="710" cy="40" r="6" class="m"/><text class="t" x="710" y="72" text-anchor="middle">V6</text>
+<text class="s" x="710" y="92" text-anchor="middle">Public</text>
+</svg>

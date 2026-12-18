@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 110" width="760" role="img" aria-label="Train, commit, audit, merge, reward"><style>.t{font-weight:600;font-size:14px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}.s{font-weight:400;font-size:12px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#656d76}.b{fill:none;stroke:#8c959f;stroke-width:1.5}.l{stroke:#8c959f;stroke-width:1.5;fill:none}.h{fill:#2f81f7;stroke:#2f81f7;stroke-width:1.5}.w{font-weight:600;font-size:14px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#ffffff}.d{fill:none;stroke:#2f81f7;stroke-width:1.5;stroke-dasharray:5 4}.ac{font-weight:600;font-size:13px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#2f81f7}.m{fill:#8c959f}@media(prefers-color-scheme:dark){.t{fill:#e6edf3}.s{fill:#9198a1}}</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="m"/></marker></defs>
+<rect class="b" x="20" y="20" width="120" height="44" rx="22"/><text class="t" x="80" y="47" text-anchor="middle">Train</text><text class="s" x="80" y="88" text-anchor="middle">on a local GPU</text>
+<path class="l" marker-end="url(#a)" d="M144 42H166"/>
+<rect class="b" x="170" y="20" width="120" height="44" rx="22"/><text class="t" x="230" y="47" text-anchor="middle">Commit</text><text class="s" x="230" y="88" text-anchor="middle">sign the result</text>
+<path class="l" marker-end="url(#a)" d="M294 42H316"/>
+<rect class="b" x="320" y="20" width="120" height="44" rx="22"/><text class="t" x="380" y="47" text-anchor="middle">Audit</text><text class="s" x="380" y="88" text-anchor="middle">random re-check</text>
+<path class="l" marker-end="url(#a)" d="M444 42H466"/>
+<rect class="b" x="470" y="20" width="120" height="44" rx="22"/><text class="t" x="530" y="47" text-anchor="middle">Merge</text><text class="s" x="530" y="88" text-anchor="middle">if tests pass</text>
+<path class="l" marker-end="url(#a)" d="M594 42H616"/>
+<rect class="b" x="620" y="20" width="120" height="44" rx="22"/><text class="t" x="680" y="47" text-anchor="middle">Reward</text><text class="s" x="680" y="88" text-anchor="middle">test coins</text>
+</svg>
