@@ -670,7 +670,12 @@ bool Node::want_growth(const Model& model, const Corpus& data) const {
     for (size_t s : model.sizes()) total += s;
     if (n.trial || n.round < n.next_trial_round || total >= pr.max_experts || model.sizes()[0] >= model.cfg.max_group_size || h.size() <= w) return false;
     double before = h[h.size() - 1 - w];
-    bool plateau = before - h.back() < double(pr.plateau_gain_milli) / 1000.0 * before;
+    // A plateau needs two things: little gain over the window, and almost no accepted rounds in it.
+    // A refused round leaves the loss exactly as it was, so every drop in the history is an accepted round.
+    // Small gains that keep coming mean the model is still learning, only slowly: that is not a plateau.
+    size_t merges = 0;
+    for (size_t i = h.size() - w; i < h.size(); i++) merges += h[i] < h[i - 1];
+    bool plateau = before - h.back() < double(pr.plateau_gain_milli) / 1000.0 * before && merges <= 1;
     std::vector<double> load = load_of(model, data, 0);
     double least = INFINITY;
     size_t on = 0;

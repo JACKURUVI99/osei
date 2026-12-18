@@ -798,6 +798,9 @@ TEST(growth_waits_for_a_real_plateau) {
     EXPECT(!n.want_growth(model, n.corpus()));
     n.net->history = {3.0, 2.8, 2.6, 2.4, 2.2, 2.0, 1.8, 1.6};    // still improving: no growth
     EXPECT(!n.want_growth(model, n.corpus()));
+    // Small gains, under 1% in all, but still coming: the model is learning slowly, not full.
+    n.net->history = {2.0, 2.0, 1.999, 1.999, 1.998, 1.998, 1.997, 1.997};
+    EXPECT(!n.want_growth(model, n.corpus()));
     n.net->history = std::vector<double>(8, 2.0);                 // flat for the whole window
     n.net->params.max_experts = 4;                                // but the model is at its size limit
     EXPECT(!n.want_growth(model, n.corpus()));
