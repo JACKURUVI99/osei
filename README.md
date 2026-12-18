@@ -154,7 +154,7 @@ With a re-check on every round, honest work wins even with no stake at all.
 - This will not match GPT or Claude on one laptop. A model that size needs about 10,000 years of training on one such GPU. Only a large network can do that.
 - Open training of large models already exists (Templar, Covenant). What is new here is the growing model and the nonstop learning.
 - Nobody has shown that a small core with thousands of experts can match one big model. That is the question this project tests.
-- Growth has not been shown to help yet. The steps all work: add an expert, train it, test it, keep or remove it. In the latest run a trial expert was trained for 16 rounds; it did not help and was removed. But the trial started during a stall, not a proven plateau, so the result is inconclusive. No expert has been accepted so far. See the [plan](docs/PLAN.md), sections 18 and 19.
+- Growth has not been shown to help yet. The steps all work: add an expert, train it, test it, keep or remove it. In the latest runs, trial experts started at a real plateau and ended with small gains (+0.0005 to +0.0020), too small to pass the test. That was on a very small model (0.77M parameters). No expert has been accepted so far. See the [plan](docs/PLAN.md), sections 18 and 19.
 - Coins are test coins. They have no money value. Linking MetaMask does not put them on a blockchain.
 
 ## Read more
