@@ -38,6 +38,26 @@ Mining here means training. There is no wasted hashing.
 4. **Merge.** Your update joins the model if it passes the tests.
 5. **Reward.** You get test coins.
 
+## One button
+
+GitHub holds only the source code. Training never goes through GitHub.
+
+You install the miner, press **Start mining**, and it does the rest by itself.
+
+![The miner app](assets/miner.svg)
+
+*The numbers in the picture are examples.*
+
+When you press the button, the miner:
+
+1. finds other miners on the network,
+2. downloads the piece of the model it will train,
+3. trains on your GPU,
+4. signs and sends its result,
+5. shows the coins you earned.
+
+Press **Stop** at any time. Your progress is saved.
+
 ## Why cheating does not pay
 
 A validator re-checks a random part of the work. If it does not match, the worker loses their stake.

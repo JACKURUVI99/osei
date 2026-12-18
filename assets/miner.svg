@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 170" width="760" role="img" aria-label="The miner app: one Start mining button, with speed, model size and coins earned">
+<style>.t{font-weight:600;font-size:14px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}.s{font-weight:400;font-size:12px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#656d76}.n{font-weight:600;font-size:20px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}.w{font-weight:600;font-size:15px;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#fff}.b{fill:none;stroke:#8c959f;stroke-width:1.5}.h{fill:#2f81f7}@media(prefers-color-scheme:dark){.t,.n{fill:#e6edf3}.s{fill:#9198a1}}</style>
+<rect class="b" x="130" y="15" width="500" height="140" rx="12"/>
+<text class="t" x="154" y="46">OSEI miner</text><text class="s" x="606" y="46" text-anchor="end">connected to the network</text>
+<rect class="h" x="154" y="66" width="170" height="64" rx="32"/><text class="w" x="239" y="103" text-anchor="middle">Start mining</text>
+<text class="n" x="380" y="94" text-anchor="middle">5,800</text><text class="s" x="380" y="116" text-anchor="middle">tokens / sec</text>
+<text class="n" x="470" y="94" text-anchor="middle">90M</text><text class="s" x="470" y="116" text-anchor="middle">model size</text>
+<text class="n" x="560" y="94" text-anchor="middle">12.5</text><text class="s" x="560" y="116" text-anchor="middle">coins earned</text>
+</svg>

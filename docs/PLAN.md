@@ -159,9 +159,18 @@ Supply: the reward halves on a fixed schedule, so total supply has a hard cap. *
 - **Supply chain:** pinned dependencies and safe weight files only.
 - **Internet data:** handled in a sandbox. It can never change weights, the ledger or keys directly.
 
-## 14. Phases
+## 14. The miner app
 
-**V0 Engine.** Tokenizer, model, growth, pruning, replay, tests, toy ledger, signed updates, local audit.
+- GitHub holds only source code and releases. Model weights, training data and rewards never pass through it.
+- The miner is one program with one button: **Start mining**.
+- It finds peers, downloads the core and one expert group, trains, signs, uploads, and shows earnings.
+- Weights move between miners directly and are checked by their hash.
+- **Stop** saves state so mining can resume.
+- In V0 the button runs the whole loop on one laptop. The peer-to-peer network arrives in V1.
+
+## 15. Phases
+
+**V0 Engine.** Miner app with a Start mining button, tokenizer, model, growth, pruning, replay, tests, toy ledger, signed updates, local audit.
 Done when: the model grows from 4 to 8 experts with no loss of old skills, and all rules above pass.
 
 **V1 Mining.** Real workers over a peer-to-peer network.
@@ -182,12 +191,12 @@ Done when: answers match a single-machine reference.
 
 Self-directed research by the model starts as a sandboxed test in V3. It can suggest tasks. It can never merge its own results.
 
-## 15. Open risks
+## 16. Open risks
 
 - A small core with many experts may not match one large model.
 - Exact re-runs across different GPUs are hard to build.
 - Reward gaming and poisoning are reduced, not solved.
 
-## 16. First step
+## 17. First step
 
 Build the tokenizer and model, then run a GPU test that replaces every **(A)** and **(M)** with a measured value.
