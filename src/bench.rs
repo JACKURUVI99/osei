@@ -20,7 +20,7 @@ pub fn bench(preset: &str, steps: usize, batch: usize) -> Result<Value> {
     let run = || -> (String, f64, f64) {
         let model = Model::new(cfg.clone(), 0, device);
         let task = Task { id: "b".into(), round: 0, worker: "w".into(), gid: 0, shard: 1, seed: 1, base: "b".into(),
-                          intervals: 1, steps, batch, lr_micro: 300, warmup: 20, trial_share_milli: 0, replay: vec![0] };
+                          intervals: 1, steps, batch, lr_micro: 300, warmup: 20, trial_share_milli: 0, trial_lr_micro: 0, replay: vec![0] };
         let mut tr = Trainer::new(&model, task, &corpus);
         let mut speeds = Vec::new();
         let mut last = 0.0;

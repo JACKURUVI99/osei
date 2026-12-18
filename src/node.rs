@@ -16,7 +16,7 @@ use crate::crypto::{self, Hash, Keys};
 use crate::data::Corpus;
 use crate::ledger::{canon, emission, split_pool, Ledger, State, UNIT};
 use crate::model::{group_of, Model, F};
-use crate::train::{deterministic, improves, mean, regresses, seq_losses, Task, Trainer};
+use crate::train::{deterministic, improves, improves_at, mean, regresses, seq_losses, Task, Trainer, TRIAL_LOOKS, Z_TRIAL};
 
 pub type Tensors = BTreeMap<String, Tensor>;
 const SCALE: &str = "#scale";
@@ -52,19 +52,33 @@ pub struct Params {
     /// After a trial expert is removed, wait this many rounds before trying again.
     #[serde(default = "default_cooldown")]
     pub trial_cooldown: u64,
+    /// A trial expert is tested every round from `trial_rounds` on, and removed after this many.
+    #[serde(default = "default_trial_max")]
+    pub trial_max_rounds: u64,
+    /// After this many merged rounds in a row, the learning rate doubles back one step.
+    #[serde(default = "default_recover")]
+    pub lr_recover_after: u32,
 }
 
 fn default_cooldown() -> u64 {
     8
 }
 
+fn default_trial_max() -> u64 {
+    16
+}
+
+fn default_recover() -> u32 {
+    4
+}
+
 impl Default for Params {
     fn default() -> Self {
         Self { emission: 50 * UNIT, halving: 210_000, stake: 100 * UNIT, intervals: 4, steps: 10, batch: 8,
                lr_micro: 300, warmup: 20, outer_lr_milli: 700, outer_mu_milli: 900, gate_m: 64,
-               tolerance_micro: 20_000, duplicate_cos_milli: 980, max_experts: 8, trial_rounds: 2,
+               tolerance_micro: 20_000, duplicate_cos_milli: 980, max_experts: 8, trial_rounds: 4,
                trial_share_milli: 250, plateau_window: 3, plateau_gain_milli: 10, max_lr_shift: 6,
-               trial_cooldown: 8 }
+               trial_cooldown: 8, trial_max_rounds: 16, lr_recover_after: 4 }
     }
 }
 
@@ -72,7 +86,15 @@ impl Default for Params {
 pub struct Trial {
     pub gid: usize,
     pub idx: usize,
-    pub left: u64,
+    /// The expert it was copied from.
+    #[serde(default)]
+    pub src: usize,
+    /// Rounds it has been trained for.
+    #[serde(default)]
+    pub age: u64,
+    /// Loss gain at its last test, in millionths of a nat.
+    #[serde(default)]
+    pub last_gain_micro: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -91,6 +113,9 @@ pub struct Net {
     /// No new trial starts before this round.
     #[serde(default)]
     pub next_trial_round: u64,
+    /// Merged rounds in a row.
+    #[serde(default)]
+    pub merged_streak: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -144,16 +169,22 @@ pub fn write_tensors(t: &Tensors, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// The change in each tensor, stored as int8 plus one scale. 4x smaller than full precision.
+/// The change in each tensor, stored as int8 plus one scale per row. About 4x smaller than full precision.
+/// Each row (one expert, one token, one output unit) has its own scale, so a row that moves
+/// a lot, such as a trial expert, does not blur the others.
 pub fn quantize(fin: &Tensors, base: &Tensors) -> Tensors {
     let mut out = Tensors::new();
     for (n, f) in fin {
         let d = f.to_device(Device::Cpu) - base[n].to_device(Device::Cpu);
-        let s = d.abs().max().double_value(&[]) / 127.0;
-        let q = if s > 0.0 { (&d / s).round().clamp(-127.0, 127.0).to_kind(Kind::Int8) }
-                else { Tensor::zeros(d.size(), (Kind::Int8, Device::Cpu)) };
+        let s = if d.dim() >= 2 {
+            let rest: Vec<i64> = (1..d.dim() as i64).collect();
+            d.abs().amax(rest.as_slice(), true) / 127.0
+        } else {
+            (d.abs().max() / 127.0).reshape([1])
+        };
+        let q = (&d / s.clamp_min(1e-30)).round().clamp(-127.0, 127.0).to_kind(Kind::Int8);
         out.insert(n.clone(), q);
-        out.insert(format!("{n}{SCALE}"), Tensor::from_slice(&[s as f32]));
+        out.insert(format!("{n}{SCALE}"), s);
     }
     out
 }
@@ -228,7 +259,7 @@ impl Node {
         std::fs::set_permissions(self.p("keys"), std::fs::Permissions::from_mode(0o700))?;
         let model = Model::new(cfg.clone(), seed, Device::Cpu);
         self.net = Some(Net { config: cfg.clone(), round: 0, version: 0, workers, trial: None, history: vec![],
-                              params: params.clone(), lr_shift: 0, last_merged: true, next_trial_round: 0 });
+                              params: params.clone(), lr_shift: 0, last_merged: true, next_trial_round: 0, merged_streak: 0 });
         model.save(&self.model_path(0))?;
         let val = self.keys("validator")?;
         self.ledger.append("genesis", json!({ "params": params, "config": cfg, "model": hex::encode(model.hash()) }), &val)?;
@@ -439,6 +470,7 @@ impl Node {
                   lr_micro: (p.lr_micro >> net.lr_shift).max(1),
                   warmup: p.warmup.min(((p.intervals * p.steps) as u64 / 4).max(1)),
                   trial_share_milli: if net.trial.is_some() { p.trial_share_milli } else { 0 },
+                  trial_lr_micro: if net.trial.is_some() { p.lr_micro } else { 0 },
                   replay: seen.into_iter().rev().take(8).rev().collect() })
     }
 
@@ -590,6 +622,9 @@ impl Node {
                 }
                 Self::set(&model, &restore);
             }
+            if !merged {
+                self.save_outer(&Tensors::new())?;      // a refused step means the old momentum points the wrong way
+            }
         }
         // A trial expert is switched off, so training it cannot change the model's answers.
         // Its weights are therefore updated from every audited worker, even when the merge is refused.
@@ -626,9 +661,17 @@ impl Node {
             let net = self.net.as_mut().unwrap();
             net.history.push(new_loss);     // every round counts, so a stall shows up as a plateau
             net.last_merged = merged;
-            if !merged {
+            if merged {
+                // Steady progress: try the larger step again.
+                net.merged_streak += 1;
+                if net.merged_streak >= p.lr_recover_after && net.lr_shift > 0 {
+                    net.lr_shift -= 1;
+                    net.merged_streak = 0;
+                }
+            } else {
                 // Nothing helped at this learning rate, so the next rounds take smaller steps.
                 net.lr_shift = (net.lr_shift + 1).min(p.max_lr_shift);
+                net.merged_streak = 0;
             }
             net.round += 1;
         }
@@ -728,8 +771,7 @@ impl Node {
             .max_by(|&a, &b| load[a].partial_cmp(&load[b]).unwrap()).unwrap_or(0);
         let seed = u64::from_be_bytes(hex::decode(self.ledger.head())?[..8].try_into()?);
         let idx = model.add_expert(0, src, seed)?;
-        let rounds = self.net().params.trial_rounds;
-        self.net.as_mut().unwrap().trial = Some(Trial { gid: 0, idx, left: rounds });
+        self.net.as_mut().unwrap().trial = Some(Trial { gid: 0, idx, src, age: 0, last_gain_micro: 0 });
         self.structure_changed(model, "trial expert added", json!({ "expert": idx }))?;
         Ok(idx)
     }
@@ -738,8 +780,8 @@ impl Node {
         let p = self.net().params.clone();
         match self.net().trial.clone() {
             Some(mut trial) => {
-                trial.left = trial.left.saturating_sub(1);
-                if trial.left > 0 {
+                trial.age += 1;
+                if trial.age < p.trial_rounds {
                     self.net.as_mut().unwrap().trial = Some(trial);
                     return self.save_net();
                 }
@@ -749,12 +791,25 @@ impl Node {
                 model.accept_expert(trial.gid, trial.idx);
                 let after: Vec<Vec<f64>> = sets.iter().map(|s| seq_losses(model, s, None)).collect();
                 let tol = p.tolerance_micro as f64 / 1e6;
-                let keep = improves(&before[0], &after[0], 0.0)
+                let keep = improves_at(&before[0], &after[0], 0.0, Z_TRIAL)
                     && !before[1..].iter().zip(&after[1..]).any(|(b, a)| regresses(b, a, tol));
+                let gain = mean(&before[0]) - mean(&after[0]);
+                trial.last_gain_micro = (gain * 1e6).round() as i64;
+                let last_look = trial.age >= p.trial_max_rounds.min(p.trial_rounds + TRIAL_LOOKS - 1);
+                if !keep && !last_look {
+                    // Not good enough yet. Switch it off again and keep training it.
+                    model.flags.enabled[trial.gid][trial.idx] = false;
+                    model.flags.trial[trial.gid][trial.idx] = true;
+                    self.net.as_mut().unwrap().trial = Some(trial);
+                    return self.save_net();
+                }
+                // How far the new expert has moved away from the one it was copied from.
+                let w1 = model.p(&format!("blocks.{}.moe.groups.{}.w1", model.cfg.moe_layers[0], trial.gid));
+                let (own, src) = (w1.get(trial.idx as i64), w1.get(trial.src as i64));
+                let apart = ((&own - &src).norm().double_value(&[]) / src.norm().double_value(&[]).max(1e-12) * 1e6).round() as i64;
                 if !keep {
                     model.remove_expert(trial.gid, trial.idx)?;
                 }
-                let gain = mean(&before[0]) - mean(&after[0]);
                 let net = self.net.as_mut().unwrap();
                 net.trial = None;
                 if keep {
@@ -763,7 +818,8 @@ impl Node {
                     net.next_trial_round = net.round + p.trial_cooldown;
                 }
                 let why = if keep { "trial expert accepted" } else { "trial expert removed" };
-                self.structure_changed(model, why, json!({ "expert": trial.idx, "gain_micro": (gain * 1e6).round() as i64 }))
+                self.structure_changed(model, why, json!({ "expert": trial.idx, "gain_micro": trial.last_gain_micro,
+                                                           "rounds": trial.age, "apart_micro": apart }))
             }
             None if self.want_growth(model, corpus) => self.start_trial(model, corpus).map(|_| ()),
             None => Ok(()),

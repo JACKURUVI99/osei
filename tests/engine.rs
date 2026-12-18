@@ -516,6 +516,7 @@ fn swapped_model_file_is_detected() {
 fn trial_expert_is_added_trained_tested_and_settled() {
     let mut n = node();
     n.net.as_mut().unwrap().params.trial_rounds = 1;
+    n.net.as_mut().unwrap().params.trial_max_rounds = 1;
     n.run_round(None).unwrap();
     let corpus = n.corpus().unwrap();
     let seqs = corpus.gate_set(16);
@@ -555,6 +556,100 @@ fn trial_expert_trains_even_when_the_merge_is_refused() {
     assert_eq!(seq_losses(&m1, &seqs, None), before);                             // answers did not change
     assert_eq!(n.ledger.last("model").unwrap().body["why"], "trial expert trained");
     n.verify().unwrap();
+}
+
+#[test]
+fn trial_expert_is_tested_again_until_it_passes_or_runs_out_of_rounds() {
+    let mut n = node();
+    {
+        let p = &mut n.net.as_mut().unwrap().params;
+        p.trial_rounds = 1;
+        p.trial_max_rounds = 3;
+    }
+    let corpus = n.corpus().unwrap();
+    let mut m = n.load_model().unwrap();
+    n.start_trial(&mut m, &corpus).unwrap();
+    let mut settled_after = 0;
+    for round in 1..=3 {
+        n.run_round(None).unwrap();
+        match &n.net.as_ref().unwrap().trial {
+            Some(t) => assert_eq!(t.age, round),             // still on trial, still switched off
+            None => { settled_after = round; break }
+        }
+        assert_eq!(n.load_model().unwrap().flags.enabled[0], vec![true, true, true, true, false]);
+    }
+    assert!(settled_after >= 1, "the trial must end by round 3");
+    let last = n.ledger.last("model").unwrap().body.clone();
+    assert_eq!(last["rounds"], settled_after);
+    assert!(last["apart_micro"].as_i64().unwrap() > 0);
+    if last["why"] == "trial expert removed" {
+        assert_eq!(settled_after, 3);                         // it got every round it was promised
+    }
+    n.verify().unwrap();
+}
+
+#[test]
+fn trial_expert_learns_faster_than_the_settled_model() {
+    let moved = |trial_lr: u64| {
+        let mut n = node();
+        let corpus = n.corpus().unwrap();
+        let mut m = n.load_model().unwrap();
+        let idx = n.start_trial(&mut m, &corpus).unwrap() as i64;
+        let task = Task { lr_micro: 100, trial_lr_micro: trial_lr, seed: 7, ..n.make_task(0, "w").unwrap() };
+        let name = "blocks.1.moe.groups.0.w2";
+        let (own0, other0) = (m.p(name).get(idx).copy(), m.p(name).get(0).copy());
+        let mut tr = Trainer::new(&m, task, &corpus);
+        tr.run(8, &|| false, &mut |_, _, _| {});
+        let hash = tr.state_hash();
+        ((&m.p(name).get(idx) - own0).norm().double_value(&[]), (&m.p(name).get(0) - other0).norm().double_value(&[]), hash)
+    };
+    let (slow, other_a, _) = moved(0);
+    let (fast, other_b, h1) = moved(3000);
+    assert!(fast > 5.0 * slow, "{fast} vs {slow}");
+    assert!((other_a - other_b).abs() < 0.5 * other_a.max(1e-9));   // the other experts keep the small rate
+    assert_eq!(moved(3000).2, h1);                                    // and the run still repeats bit for bit
+}
+
+#[test]
+fn learning_rate_recovers_after_steady_progress() {
+    let mut n = node();
+    {
+        let net = n.net.as_mut().unwrap();
+        net.lr_shift = 1;
+        net.params.lr_recover_after = 2;
+    }
+    assert!(n.run_round(None).unwrap().unwrap().merged);
+    assert_eq!(n.net.as_ref().unwrap().lr_shift, 1);
+    assert!(n.run_round(None).unwrap().unwrap().merged);
+    assert_eq!(n.net.as_ref().unwrap().lr_shift, 0);
+}
+
+#[test]
+fn refused_merge_clears_the_momentum() {
+    let mut n = node();
+    n.run_round(None).unwrap();
+    let path = n.p("model/outer.safetensors");
+    if !std::path::Path::new(&path).exists() {
+        let mut t = Tensors::new();
+        t.insert("emb".into(), Tensor::zeros([2], (Kind::Float, Device::Cpu)));
+        write_tensors(&t, &path).unwrap();
+    }
+    n.net.as_mut().unwrap().params.tolerance_micro = -10_000_000;
+    assert!(!n.run_round(None).unwrap().unwrap().merged);
+    assert!(!std::path::Path::new(&path).exists());
+}
+
+#[test]
+fn a_fast_row_does_not_blur_the_others() {
+    let (mut base, mut fin) = (Tensors::new(), Tensors::new());
+    base.insert("w".into(), Tensor::zeros([2, 100], (Kind::Float, Device::Cpu)));
+    let small = Tensor::linspace(-0.001, 0.001, 100, (Kind::Float, Device::Cpu));
+    let big = Tensor::linspace(-1.0, 1.0, 100, (Kind::Float, Device::Cpu));
+    fin.insert("w".into(), Tensor::stack(&[&small, &big], 0));
+    let q = quantize(&fin, &base);
+    let back = dequantize(&q, "w");
+    assert!(max_diff(&back.get(0), &small) < 0.001 / 127.0);     // the quiet row keeps its detail
+    assert!(max_diff(&back.get(1), &big) < 1.0 / 127.0);
 }
 
 #[test]

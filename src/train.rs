@@ -20,6 +20,10 @@ const DECAY: f64 = 0.01;
 const CLIP: f64 = 1.0;
 /// One-sided 99.9% confidence.
 const Z: f64 = 3.09;
+/// A trial expert is tested up to 20 times. Each test uses this stricter bar (1 in 20,000),
+/// so the chance of ever accepting a useless expert stays below 1 in 1,000.
+pub const Z_TRIAL: f64 = 3.89;
+pub const TRIAL_LOOKS: u64 = 20;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Task {
@@ -40,6 +44,10 @@ pub struct Task {
     pub warmup: u64,
     /// Share of tokens a trial expert sees, in thousandths.
     pub trial_share_milli: u64,
+    /// Learning rate for the trial expert's own weights, in millionths. 0 = same as the rest.
+    /// A new expert has far to go, so it does not use the reduced rate of a settled model.
+    #[serde(default)]
+    pub trial_lr_micro: u64,
     pub replay: Vec<usize>,
 }
 
@@ -162,6 +170,9 @@ impl<'a> Trainer<'a> {
         let (model, t) = (self.model, self.task.clone());
         let (ctx, dev) = (self.corpus.ctx as i64, model.device);
         let lr0 = t.lr_micro as f64 / 1e6;
+        let trial_lr0 = t.trial_lr_micro as f64 / 1e6;
+        let trial_row = model.flags.trial[t.gid].iter().position(|&x| x).filter(|_| trial_lr0 > lr0);
+        let group_tag = format!(".moe.groups.{}.", t.gid);
         for _ in 0..n {
             if stop() {
                 return false;
@@ -178,7 +189,8 @@ impl<'a> Trainer<'a> {
             let sq: f64 = grads.iter().map(|g| (g * g).sum(Kind::Double).double_value(&[])).sum();
             let scale = (CLIP / (sq.sqrt() + 1e-6)).min(1.0);
             self.step += 1;
-            let lr = lr0 * (self.step as f64 / t.warmup.max(1) as f64).min(1.0);
+            let warm = (self.step as f64 / t.warmup.max(1) as f64).min(1.0);
+            let lr = lr0 * warm;
             let (c1, c2) = (1.0 - B1.powi(self.step as i32), 1.0 - B2.powi(self.step as i32));
             tch::no_grad(|| {
                 for i in 0..self.params.len() {
@@ -190,7 +202,13 @@ impl<'a> Trainer<'a> {
                     if self.params[i].dim() >= 2 {
                         self.params[i] *= 1.0 - lr * DECAY;
                     }
-                    self.params[i] -= &self.m[i] / ((&self.v[i] / c2).sqrt() + EPS) * (lr / c1);
+                    let update = &self.m[i] / ((&self.v[i] / c2).sqrt() + EPS);
+                    self.params[i] -= &update * (lr / c1);
+                    if let Some(row) = trial_row.filter(|_| self.names[i].contains(&group_tag)) {
+                        // The trial expert's rows take the larger step.
+                        let mut own = self.params[i].narrow(0, row as i64, 1);
+                        own -= update.narrow(0, row as i64, 1) * ((trial_lr0 * warm - lr) / c1);
+                    }
                 }
             });
             on_step(self.step, loss.double_value(&[]), (t.batch as i64 * ctx) as f64 / t0.elapsed().as_secs_f64());
@@ -237,10 +255,19 @@ pub fn mean(x: &[f64]) -> f64 {
 
 /// Lower end of the 99.9% confidence range for the mean of a - b.
 fn lower_bound(a: &[f64], b: &[f64]) -> f64 {
+    lower_bound_at(a, b, Z)
+}
+
+fn lower_bound_at(a: &[f64], b: &[f64], z: f64) -> f64 {
     let d: Vec<f64> = a.iter().zip(b).map(|(x, y)| x - y).collect();
     let mu = mean(&d);
     let var = d.iter().map(|x| (x - mu).powi(2)).sum::<f64>() / (d.len() as f64 - 1.0);
-    mu - Z * var.sqrt() / (d.len() as f64).sqrt()
+    mu - z * var.sqrt() / (d.len() as f64).sqrt()
+}
+
+/// Like `improves`, with a chosen confidence bar `z`.
+pub fn improves_at(old: &[f64], new: &[f64], margin: f64, z: f64) -> bool {
+    lower_bound_at(old, new, z) > margin
 }
 
 /// True if `new` losses beat `old` by more than `margin`, with 99.9% confidence.
